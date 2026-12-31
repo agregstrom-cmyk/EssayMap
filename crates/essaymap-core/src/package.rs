@@ -1,6 +1,6 @@
 //! `.essaymap` ZIP package storage, atomic saves, backup retention, and security limits.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -180,10 +180,39 @@ pub fn save_package(
     path: &Path,
     options: &SaveOptions,
 ) -> Result<PackageMetadata, PackageError> {
+    save_package_with_assets(doc, &BTreeMap::new(), path, options)
+}
+
+pub fn save_package_with_assets(
+    doc: &MapDocument,
+    assets: &BTreeMap<String, Vec<u8>>,
+    path: &Path,
+    options: &SaveOptions,
+) -> Result<PackageMetadata, PackageError> {
     let map_json = doc
         .to_json_string_pretty()
         .map_err(SchemaValidationError::InvalidJson)?;
     validate_map_json_str(&map_json)?;
+
+    let referenced_assets: HashSet<&str> = doc
+        .nodes
+        .iter()
+        .filter_map(|node| node.attachments.as_deref())
+        .flatten()
+        .map(|att| att.asset_path.as_str())
+        .collect();
+
+    for asset_path in &referenced_assets {
+        validate_archive_entry_path(asset_path)?;
+        if let Some(bytes) = assets.get(*asset_path)
+            && (bytes.len() as u64) > DEFAULT_MAX_ATTACHMENT_BYTES
+        {
+            return Err(PackageError::ArchiveLimitExceeded {
+                entry: (*asset_path).to_string(),
+                limit: DEFAULT_MAX_ATTACHMENT_BYTES,
+            });
+        }
+    }
 
     let metadata = build_metadata(doc);
     let metadata_json =
@@ -207,6 +236,15 @@ pub fn save_package(
 
         writer.start_file("metadata.json", zip_opts)?;
         writer.write_all(metadata_json.as_bytes())?;
+
+        for (asset_path, bytes) in assets {
+            if !referenced_assets.contains(asset_path.as_str()) {
+                continue;
+            }
+            validate_archive_entry_path(asset_path)?;
+            writer.start_file(asset_path, zip_opts)?;
+            writer.write_all(bytes)?;
+        }
 
         let finished_file = writer.finish()?;
         finished_file.sync_all()?;
@@ -245,6 +283,17 @@ pub fn load_package_with_limits(
     path: &Path,
     limits: &PackageLimits,
 ) -> Result<LoadedPackage, PackageError> {
+    let loaded = load_package_with_assets(path, limits)?;
+    Ok(LoadedPackage {
+        document: loaded.document,
+        metadata: loaded.metadata,
+    })
+}
+
+pub fn load_package_with_assets(
+    path: &Path,
+    limits: &PackageLimits,
+) -> Result<LoadedPackageWithAssets, PackageError> {
     let file = File::open(path)?;
     let mut archive = ZipArchive::new(file)?;
 
@@ -258,6 +307,7 @@ pub fn load_package_with_limits(
     let mut total_uncompressed: u64 = 0;
     let mut map_bytes: Option<Vec<u8>> = None;
     let mut metadata_bytes: Option<Vec<u8>> = None;
+    let mut assets: BTreeMap<String, Vec<u8>> = BTreeMap::new();
 
     for idx in 0..archive.len() {
         let mut entry = archive.by_index(idx)?;
@@ -287,6 +337,8 @@ pub fn load_package_with_limits(
             map_bytes = Some(bytes);
         } else if entry_name == "metadata.json" {
             metadata_bytes = Some(bytes);
+        } else if entry_name.starts_with("assets/") {
+            assets.insert(entry_name, bytes);
         }
     }
 
@@ -313,21 +365,9 @@ pub fn load_package_with_limits(
         None => build_metadata(&document),
     };
 
-    Ok(LoadedPackage { document, metadata })
-}
-
-pub fn save_package_with_assets(
-    _doc: &MapDocument,
-    _assets: &BTreeMap<String, Vec<u8>>,
-    _path: &Path,
-    _options: &SaveOptions,
-) -> Result<PackageMetadata, PackageError> {
-    todo!("M5 TDD: implement save_package_with_assets after Red-phase verification")
-}
-
-pub fn load_package_with_assets(
-    _path: &Path,
-    _limits: &PackageLimits,
-) -> Result<LoadedPackageWithAssets, PackageError> {
-    todo!("M5 TDD: implement load_package_with_assets after Red-phase verification")
+    Ok(LoadedPackageWithAssets {
+        document,
+        metadata,
+        assets,
+    })
 }

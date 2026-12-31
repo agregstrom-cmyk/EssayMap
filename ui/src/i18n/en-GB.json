@@ -51,7 +51,36 @@
     "addCrossLink": "Add cross-link",
     "deleteCrossLink": "Delete cross-link",
     "attachments": "Attachments",
-    "openImage": "View attached image"
+    "openImage": "View attached image",
+    "openImageNamed": "View attached image: {{filename}}",
+    "noteBold": "Bold note text",
+    "noteItalic": "Italic note text",
+    "noteUnderline": "Underline note text",
+    "hyperlinkUrl": "Hyperlink URL",
+    "hyperlinkLabel": "Hyperlink label",
+    "addHyperlink": "Add hyperlink",
+    "removeHyperlink": "Remove hyperlink",
+    "nodeShape": "Node shape",
+    "shapeRounded": "Rounded",
+    "shapeRectangle": "Rectangle",
+    "shapePill": "Pill",
+    "shapeStadium": "Stadium",
+    "shapeUnderline": "Underline",
+    "textAlignment": "Text alignment",
+    "alignLeft": "Left",
+    "alignCentre": "Centre",
+    "alignRight": "Right",
+    "nodeFontSize": "Node font size",
+    "fillColour": "Fill colour",
+    "borderColour": "Border colour",
+    "nodeIcon": "Node icon",
+    "iconNone": "None",
+    "addTag": "Add tag",
+    "nodeTags": "Node tags",
+    "removeTag": "Remove tag {{tag}}",
+    "imageAltText": "Image alt text",
+    "attachFile": "Attach image or file",
+    "removeAttachment": "Remove attachment {{filename}}"
   },
   "statusBar": {
     "saved": "Saved",
@@ -94,7 +123,9 @@
   "errors": {
     "invalidDocument": "This file is not a valid EssayMap document.",
     "unsupportedVersion": "This file was created with a newer version of EssayMap.",
-    "saveFailed": "EssayMap could not save your changes. Your previous saved version is still intact."
+    "saveFailed": "EssayMap could not save your changes. Your previous saved version is still intact.",
+    "unsafeUrl": "Please enter a valid hyperlink starting with http://, https://, or mailto:.",
+    "attachmentTooLarge": "This file exceeds the 25 MB attachment limit."
   },
   "a11y": {
     "workspaceLabel": "EssayMap workspace",

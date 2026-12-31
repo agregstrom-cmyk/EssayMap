@@ -1,12 +1,68 @@
+import { getCuratedIcon } from "./richContent";
+
 export interface Position {
   x: number;
   y: number;
 }
 
+export interface RichTextSpanModel {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  colour?: string;
+  highlight?: string;
+  href?: string;
+}
+
+export interface NodeLinkModel {
+  url: string;
+  label?: string;
+}
+
+export interface NodeAttachmentModel {
+  id: string;
+  kind: "image" | "file";
+  filename: string;
+  assetPath: string;
+  mimeType: string;
+  sizeBytes: number;
+  altText?: string;
+  previewUrl?: string;
+}
+
+export type NodeShapeModel = "rounded" | "rectangle" | "pill" | "stadium" | "underline";
+export type TextAlignmentModel = "left" | "centre" | "right";
+
+export interface NodeStyleModel {
+  fontFamily?: string;
+  fallbackFont?: string;
+  fontSize?: number;
+  alignment?: TextAlignmentModel;
+  shape?: NodeShapeModel;
+  colour?: string;
+  fillColour?: string;
+  borderColour?: string;
+  bold?: boolean;
+}
+
+export interface NodeMetadataModel {
+  tags?: string[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface MapNode {
   id: string;
   text: string;
+  richText?: RichTextSpanModel[];
   note?: string;
+  noteRichText?: RichTextSpanModel[];
+  links?: NodeLinkModel[];
+  attachments?: NodeAttachmentModel[];
+  icon?: string | null;
+  style?: NodeStyleModel;
+  metadata?: NodeMetadataModel;
   position: Position | null;
   layoutMode: "automatic" | "manual";
 }
@@ -58,6 +114,7 @@ export interface OutlineItem {
   siblingCount: number;
   isDetached: boolean;
   hasNotes: boolean;
+  iconLabel?: string;
 }
 
 export interface RadialPositionedNode {
@@ -297,9 +354,186 @@ export function editNodeNote(
   nodeId: string,
   note: string,
 ): MapDocumentModel {
+  return editNodeNoteRichText(doc, nodeId, note, {});
+}
+
+export function editNodeNoteRichText(
+  doc: MapDocumentModel,
+  nodeId: string,
+  note: string,
+  format: { bold?: boolean; italic?: boolean; underline?: boolean },
+): MapDocumentModel {
   return {
     ...doc,
-    nodes: doc.nodes.map((node) => (node.id === nodeId ? { ...node, note } : node)),
+    nodes: doc.nodes.map((node) => {
+      if (node.id !== nodeId) {
+        return node;
+      }
+      const existingFormat = node.noteRichText?.[0];
+      const bold = format.bold ?? existingFormat?.bold;
+      const italic = format.italic ?? existingFormat?.italic;
+      const underline = format.underline ?? existingFormat?.underline;
+      const span: RichTextSpanModel = {
+        text: note,
+        ...(bold ? { bold: true } : {}),
+        ...(italic ? { italic: true } : {}),
+        ...(underline ? { underline: true } : {}),
+      };
+      return {
+        ...node,
+        note: note.length > 0 ? note : undefined,
+        noteRichText: note.length > 0 ? [span] : undefined,
+      };
+    }),
+  };
+}
+
+export function addNodeLink(
+  doc: MapDocumentModel,
+  nodeId: string,
+  url: string,
+  label?: string,
+): MapDocumentModel {
+  const trimmedLabel = label?.trim();
+  const nextLink: NodeLinkModel = {
+    url: url.trim(),
+    ...(trimmedLabel ? { label: trimmedLabel } : {}),
+  };
+  return {
+    ...doc,
+    nodes: doc.nodes.map((node) =>
+      node.id === nodeId ? { ...node, links: [...(node.links ?? []), nextLink] } : node,
+    ),
+  };
+}
+
+export function removeNodeLink(
+  doc: MapDocumentModel,
+  nodeId: string,
+  linkIndex: number,
+): MapDocumentModel {
+  return {
+    ...doc,
+    nodes: doc.nodes.map((node) =>
+      node.id === nodeId
+        ? { ...node, links: (node.links ?? []).filter((_, idx) => idx !== linkIndex) }
+        : node,
+    ),
+  };
+}
+
+export function updateNodeStyle(
+  doc: MapDocumentModel,
+  nodeId: string,
+  patch: Partial<NodeStyleModel>,
+): MapDocumentModel {
+  return {
+    ...doc,
+    nodes: doc.nodes.map((node) =>
+      node.id === nodeId ? { ...node, style: { ...(node.style ?? {}), ...patch } } : node,
+    ),
+  };
+}
+
+export function setNodeIcon(
+  doc: MapDocumentModel,
+  nodeId: string,
+  icon: string | null,
+): MapDocumentModel {
+  return {
+    ...doc,
+    nodes: doc.nodes.map((node) => (node.id === nodeId ? { ...node, icon } : node)),
+  };
+}
+
+export function addNodeTag(
+  doc: MapDocumentModel,
+  nodeId: string,
+  rawTag: string,
+): MapDocumentModel | null {
+  const trimmed = rawTag.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const target = doc.nodes.find((n) => n.id === nodeId);
+  if (!target) {
+    return null;
+  }
+  const existing = target.metadata?.tags ?? [];
+  if (existing.some((tag) => tag.toLowerCase() === trimmed.toLowerCase())) {
+    return null;
+  }
+  return {
+    ...doc,
+    nodes: doc.nodes.map((node) =>
+      node.id === nodeId
+        ? {
+            ...node,
+            metadata: {
+              ...(node.metadata ?? {}),
+              tags: [...existing, trimmed],
+            },
+          }
+        : node,
+    ),
+  };
+}
+
+export function removeNodeTag(
+  doc: MapDocumentModel,
+  nodeId: string,
+  tagToRemove: string,
+): MapDocumentModel {
+  return {
+    ...doc,
+    nodes: doc.nodes.map((node) => {
+      if (node.id !== nodeId) {
+        return node;
+      }
+      const nextTags = (node.metadata?.tags ?? []).filter(
+        (tag) => tag.toLowerCase() !== tagToRemove.toLowerCase(),
+      );
+      return {
+        ...node,
+        metadata: {
+          ...(node.metadata ?? {}),
+          tags: nextTags,
+        },
+      };
+    }),
+  };
+}
+
+export function addNodeAttachment(
+  doc: MapDocumentModel,
+  nodeId: string,
+  attachment: NodeAttachmentModel,
+): MapDocumentModel {
+  return {
+    ...doc,
+    nodes: doc.nodes.map((node) =>
+      node.id === nodeId
+        ? { ...node, attachments: [...(node.attachments ?? []), attachment] }
+        : node,
+    ),
+  };
+}
+
+export function removeNodeAttachment(
+  doc: MapDocumentModel,
+  nodeId: string,
+  attachmentId: string,
+): MapDocumentModel {
+  return {
+    ...doc,
+    nodes: doc.nodes.map((node) =>
+      node.id === nodeId
+        ? {
+            ...node,
+            attachments: (node.attachments ?? []).filter((att) => att.id !== attachmentId),
+          }
+        : node,
+    ),
   };
 }
 
@@ -682,6 +916,7 @@ function walkOutlineTree(
       siblingCount,
       isDetached,
       hasNotes: Boolean(node.note && node.note.trim().length > 0),
+      iconLabel: getCuratedIcon(node.icon)?.label,
     });
 
     const children = childrenByParent.get(nodeId) ?? [];

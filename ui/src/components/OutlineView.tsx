@@ -172,6 +172,9 @@ export function OutlineView({
           ) : (
             <>
               <span className="outline-node-text">{item.text}</span>
+              {item.iconLabel && (
+                <span className="node-icon-badge"> [{item.iconLabel}]</span>
+              )}
               {item.hasNotes && (
                 <span className="notes-badge"> ({t("a11y.hasNotes")})</span>
               )}

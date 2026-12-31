@@ -1,6 +1,7 @@
 import {
   useEffect,
   useRef,
+  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
@@ -14,6 +15,7 @@ import {
   type MapDocumentModel,
   type Position,
 } from "../state/mapState";
+import { getCuratedIcon } from "../state/richContent";
 
 export interface MapViewProps {
   doc: MapDocumentModel;
@@ -218,6 +220,22 @@ export function MapView({
           {positioned.map(({ node, x, y, side, isDetached, hiddenDescendantCount }) => {
             const isSelected = selectedNodeIds.has(node.id);
             const isEditing = node.id === editingNodeId;
+            const iconMeta = getCuratedIcon(node.icon);
+            const nodeShape = node.style?.shape ?? "rounded";
+            const nodeAlignment = node.style?.alignment ?? "left";
+            const buttonStyle: CSSProperties = {
+              ...(node.style?.fontSize ? { fontSize: `${node.style.fontSize}px` } : {}),
+              ...(node.style?.alignment
+                ? {
+                    textAlign:
+                      node.style.alignment === "centre" ? "center" : node.style.alignment,
+                  }
+                : {}),
+              ...(node.style?.fillColour ? { backgroundColor: node.style.fillColour } : {}),
+              ...(node.style?.borderColour ? { borderColor: node.style.borderColour } : {}),
+              ...(node.style?.colour ? { color: node.style.colour } : {}),
+              ...(node.style?.bold ? { fontWeight: 700 } : {}),
+            };
             return (
               <div
                 key={node.id}
@@ -251,15 +269,36 @@ export function MapView({
                     data-node-id={node.id}
                     data-layout-mode={node.layoutMode}
                     data-detached={isDetached ? "true" : undefined}
+                    data-shape={nodeShape}
+                    data-alignment={nodeAlignment}
+                    data-icon={iconMeta ? iconMeta.id : undefined}
                     aria-pressed={isSelected}
-                    className={`map-node-button${isSelected ? " is-selected" : ""}${
-                      isDetached ? " is-detached" : ""
-                    }`}
+                    style={buttonStyle}
+                    className={`map-node-button shape-${nodeShape}${
+                      isSelected ? " is-selected" : ""
+                    }${isDetached ? " is-detached" : ""}`}
                     onPointerDown={(e) => handleNodePointerDown(e, node.id)}
                     onClick={(e) => handleNodeClick(e, node.id)}
                     onDoubleClick={() => onStartEdit(node.id)}
                     onKeyDown={(e) => handleNodeKeyDown(e, node.id)}
                   >
+                    {iconMeta && (
+                      <span className="node-icon-badge">
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          width="14"
+                          height="14"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          className="node-icon-svg"
+                        >
+                          <path d={iconMeta.glyphPath} />
+                        </svg>
+                        <span className="sr-only">{iconMeta.label} </span>
+                      </span>
+                    )}
                     <span>{node.text}</span>
                     {hiddenDescendantCount > 0 && (
                       <span className="collapsed-badge"> +{hiddenDescendantCount}</span>
