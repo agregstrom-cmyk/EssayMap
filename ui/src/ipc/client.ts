@@ -15,6 +15,7 @@ export interface ExportDocxResult {
 
 export interface EssayMapIpc {
   exportDocx: (payload: ExportDocxPayload) => Promise<ExportDocxResult>;
+  openExternalUrl?: (url: string) => Promise<void>;
 }
 
 function isTauriRuntime(): boolean {
@@ -36,5 +37,10 @@ export const defaultIpc: EssayMapIpc = {
       success: true,
       message: `Prepared Word export for "${payload.title}" (browser preview mode).`,
     };
+  },
+  async openExternalUrl(url: string): Promise<void> {
+    if (typeof window !== "undefined" && !isTauriRuntime()) {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
   },
 };

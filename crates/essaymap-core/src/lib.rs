@@ -7,5 +7,6 @@ pub mod model;
 pub mod ops;
 pub mod package;
 pub mod preferences;
+pub mod rich_content;
 pub mod schema;
 pub mod session;

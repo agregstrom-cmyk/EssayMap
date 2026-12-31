@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::invariants::InvariantViolation;
 use crate::model::{Edge, LayoutMode, MapDocument, Node};
+use crate::rich_content::RichContentError;
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum OpsError {
@@ -40,6 +41,8 @@ pub enum OpsError {
     NodeNotDetached(String),
     #[error("selection cannot be empty")]
     EmptySelection,
+    #[error("rich content error: {0}")]
+    RichContent(#[from] RichContentError),
     #[error("structural invariant violation: {0:?}")]
     InvariantViolation(Vec<InvariantViolation>),
 }

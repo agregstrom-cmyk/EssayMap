@@ -1,5 +1,6 @@
 //! `.essaymap` ZIP package storage, atomic saves, backup retention, and security limits.
 
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -37,6 +38,13 @@ pub struct PackageMetadata {
 pub struct LoadedPackage {
     pub document: MapDocument,
     pub metadata: PackageMetadata,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoadedPackageWithAssets {
+    pub document: MapDocument,
+    pub metadata: PackageMetadata,
+    pub assets: BTreeMap<String, Vec<u8>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -306,4 +314,20 @@ pub fn load_package_with_limits(
     };
 
     Ok(LoadedPackage { document, metadata })
+}
+
+pub fn save_package_with_assets(
+    _doc: &MapDocument,
+    _assets: &BTreeMap<String, Vec<u8>>,
+    _path: &Path,
+    _options: &SaveOptions,
+) -> Result<PackageMetadata, PackageError> {
+    todo!("M5 TDD: implement save_package_with_assets after Red-phase verification")
+}
+
+pub fn load_package_with_assets(
+    _path: &Path,
+    _limits: &PackageLimits,
+) -> Result<LoadedPackageWithAssets, PackageError> {
+    todo!("M5 TDD: implement load_package_with_assets after Red-phase verification")
 }
