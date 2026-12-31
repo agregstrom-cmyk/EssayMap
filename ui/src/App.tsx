@@ -1,6 +1,11 @@
+import type { EssayMapIpc } from "./ipc/client";
 import { t } from "./i18n";
 
-export function App() {
+export interface AppProps {
+  ipc?: EssayMapIpc;
+}
+
+export function App(_props: AppProps = {}) {
   return (
     <div className="essaymap-shell">
       <header aria-label={t("a11y.ribbonLabel")}>
