@@ -32,7 +32,8 @@ pub struct PackageMetadata {
     pub saved_at: String,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LoadedPackage {
     pub document: MapDocument,
     pub metadata: PackageMetadata,
