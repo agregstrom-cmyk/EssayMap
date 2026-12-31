@@ -74,7 +74,7 @@ fn resolve_map_font(doc: &MapDocument) -> Option<&str> {
 
 fn build_styles_xml(override_font: Option<&str>) -> Result<String, ExportError> {
     let mut writer = Writer::new(Vec::new());
-    let map_err = |e: quick_xml::Error| ExportError::Xml(e.to_string());
+    let map_err = |e: std::io::Error| ExportError::Xml(e.to_string());
 
     writer
         .write_event(Event::Decl(BytesDecl::new(
@@ -268,7 +268,7 @@ fn build_document_xml(
     options: &DocxExportOptions,
 ) -> Result<String, ExportError> {
     let mut writer = Writer::new(Vec::new());
-    let map_err = |e: quick_xml::Error| ExportError::Xml(e.to_string());
+    let map_err = |e: std::io::Error| ExportError::Xml(e.to_string());
 
     writer
         .write_event(Event::Decl(BytesDecl::new(

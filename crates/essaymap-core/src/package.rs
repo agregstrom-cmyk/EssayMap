@@ -140,8 +140,8 @@ fn build_metadata(doc: &MapDocument) -> PackageMetadata {
     }
 }
 
-fn read_bounded(
-    entry: &mut zip::read::ZipFile<'_>,
+fn read_bounded<R: Read>(
+    entry: &mut zip::read::ZipFile<'_, R>,
     entry_name: &str,
     limit: u64,
 ) -> Result<Vec<u8>, PackageError> {
