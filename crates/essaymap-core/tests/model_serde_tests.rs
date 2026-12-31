@@ -161,7 +161,10 @@ fn m0_mod_04_cross_link_edge_serialises_without_order() {
     assert_eq!(val["source"], "n_a");
     assert_eq!(val["target"], "n_b");
     assert_eq!(val["label"], "supports");
-    assert!(val.get("order").is_none(), "cross-link must not carry order");
+    assert!(
+        val.get("order").is_none(),
+        "cross-link must not carry order"
+    );
 }
 
 #[test]
@@ -198,7 +201,10 @@ fn m0_mod_05_node_position_preserves_root_relative_coordinates_and_null() {
                 icon: None,
                 style: None,
                 metadata: None,
-                position: Some(Position { x: -320.5, y: 145.0 }),
+                position: Some(Position {
+                    x: -320.5,
+                    y: 145.0,
+                }),
                 layout_mode: Some(LayoutMode::Manual),
                 extra: Map::new(),
             },
@@ -221,7 +227,10 @@ fn m0_mod_05_node_position_preserves_root_relative_coordinates_and_null() {
     assert_eq!(reparsed.nodes[0].layout_mode, Some(LayoutMode::Automatic));
     assert_eq!(
         reparsed.nodes[1].position,
-        Some(Position { x: -320.5, y: 145.0 })
+        Some(Position {
+            x: -320.5,
+            y: 145.0
+        })
     );
     assert_eq!(reparsed.nodes[1].layout_mode, Some(LayoutMode::Manual));
 }

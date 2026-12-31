@@ -198,12 +198,12 @@ pub struct MapDocument {
 
 impl MapDocument {
     /// Parse a canonical JSON string into a `MapDocument`.
-    pub fn from_json_str(_json: &str) -> Result<Self, serde_json::Error> {
-        todo!("M0 TDD: implement MapDocument::from_json_str after failing tests")
+    pub fn from_json_str(json: &str) -> Result<Self, serde_json::Error> {
+        serde_json::from_str(json)
     }
 
     /// Serialise this `MapDocument` to canonical JSON.
     pub fn to_json_string_pretty(&self) -> Result<String, serde_json::Error> {
-        todo!("M0 TDD: implement MapDocument::to_json_string_pretty after failing tests")
+        serde_json::to_string_pretty(self)
     }
 }

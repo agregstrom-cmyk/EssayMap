@@ -1,0 +1,75 @@
+{
+  "ribbon": {
+    "appTitle": "EssayMap",
+    "tabFile": "File",
+    "tabHome": "Home",
+    "tabInsert": "Insert",
+    "tabView": "View",
+    "tabExport": "Export",
+    "newMap": "New map",
+    "openMap": "Open map",
+    "saveMap": "Save",
+    "addChild": "Add child",
+    "addSibling": "Add sibling",
+    "addParent": "Add parent",
+    "autoLayout": "Organise layout",
+    "centreMap": "Centre map",
+    "toggleView": "Switch view",
+    "exportDocx": "Export to Word"
+  },
+  "tabs": {
+    "openMapsLabel": "Open maps",
+    "mapLibrary": "Map library",
+    "unsavedIndicator": "Unsaved changes",
+    "closeTab": "Close map tab"
+  },
+  "inspector": {
+    "panelTitle": "Node inspector",
+    "nodeText": "Node text",
+    "notes": "Notes",
+    "style": "Text and colour",
+    "tags": "Tags",
+    "links": "Hyperlinks",
+    "attachments": "Attachments",
+    "openImage": "View attached image"
+  },
+  "statusBar": {
+    "saved": "Saved",
+    "saving": "Saving...",
+    "saveFailed": "Save failed",
+    "nodeCount": "{{count}} nodes",
+    "zoomLevel": "Zoom {{percent}}%",
+    "viewMap": "Map View",
+    "viewOutline": "Outline View"
+  },
+  "dialogs": {
+    "deleteBranchConfirm_one": "Delete this branch and {{count}} descendant?",
+    "deleteBranchConfirm_other": "Delete this branch and {{count}} descendants?",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "close": "Close",
+    "closeImageLightbox": "Close image preview"
+  },
+  "options": {
+    "title": "Application options",
+    "deleteThresholdLabel": "Confirm branch deletion at descendant count",
+    "libraryFolderLabel": "Default map library folder",
+    "customiseShortcuts": "Customise keyboard shortcuts",
+    "themeLabel": "Colour theme",
+    "fontLabel": "Content font"
+  },
+  "errors": {
+    "invalidDocument": "This file is not a valid EssayMap document.",
+    "unsupportedVersion": "This file was created with a newer version of EssayMap.",
+    "saveFailed": "EssayMap could not save your changes. Your previous saved version is still intact."
+  },
+  "a11y": {
+    "workspaceLabel": "EssayMap workspace",
+    "ribbonLabel": "Application commands",
+    "statusBarLabel": "Document status",
+    "outlineNodePosition": "Level {{level}}, item {{position}} of {{total}}",
+    "detachedState": "Detached",
+    "unlinkedIdeasHeading": "Unlinked ideas",
+    "hasNotes": "Has notes"
+  }
+}

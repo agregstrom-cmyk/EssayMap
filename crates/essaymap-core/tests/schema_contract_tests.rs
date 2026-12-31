@@ -179,7 +179,7 @@ fn m0_sch_04_schema_accepts_unknown_metadata_and_extension_fields() {
 
 #[test]
 fn m0_sch_05_schema_rejects_invalid_format_or_version() {
-    let cases = vec![
+    let cases = [
         json!({ "format": "other", "version": 1, "rootNodeId": "r", "detachedRootIds": [], "nodes": [{ "id": "r", "text": "x" }], "edges": [] }),
         json!({ "format": "essaymap", "version": 2, "rootNodeId": "r", "detachedRootIds": [], "nodes": [{ "id": "r", "text": "x" }], "edges": [] }),
         json!({ "format": "essaymap", "version": 0, "rootNodeId": "r", "detachedRootIds": [], "nodes": [{ "id": "r", "text": "x" }], "edges": [] }),
@@ -197,7 +197,7 @@ fn m0_sch_05_schema_rejects_invalid_format_or_version() {
 
 #[test]
 fn m0_sch_06_schema_rejects_missing_required_top_level_fields() {
-    let cases = vec![
+    let cases = [
         json!({ "format": "essaymap", "version": 1, "detachedRootIds": [], "nodes": [{ "id": "r", "text": "x" }], "edges": [] }),
         json!({ "format": "essaymap", "version": 1, "rootNodeId": "r", "nodes": [{ "id": "r", "text": "x" }], "edges": [] }),
         json!({ "format": "essaymap", "version": 1, "rootNodeId": "r", "detachedRootIds": [], "edges": [] }),
