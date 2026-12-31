@@ -367,10 +367,10 @@ pub enum PreferencesError {
 }
 
 pub fn save_preferences(prefs: &AppPreferences, path: &Path) -> Result<(), PreferencesError> {
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)?;
-        }
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
     }
 
     let tmp_path = path.with_extension("json.tmp");
