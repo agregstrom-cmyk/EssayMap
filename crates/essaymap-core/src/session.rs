@@ -80,6 +80,12 @@ pub enum EditCommand {
     DuplicateBranch {
         node_id: String,
     },
+    MoveNodePosition {
+        node_id: String,
+        dx: f64,
+        dy: f64,
+    },
+    ReapplyAutomaticLayout,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -198,6 +204,12 @@ impl DocumentSession {
             )?),
             EditCommand::DuplicateBranch { node_id } => {
                 CommandResult::NodeId(duplicate_branch(&mut working, &node_id)?)
+            }
+            EditCommand::MoveNodePosition { .. } => {
+                todo!("M3 TDD: wire MoveNodePosition after Red-phase verification")
+            }
+            EditCommand::ReapplyAutomaticLayout => {
+                todo!("M3 TDD: wire ReapplyAutomaticLayout after Red-phase verification")
             }
         };
 
