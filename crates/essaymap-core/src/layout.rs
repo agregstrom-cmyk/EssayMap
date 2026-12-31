@@ -296,7 +296,7 @@ fn compute_radial_layout_inner(
             };
 
             let (final_pos, mode) = match (&node.layout_mode, &node.position) {
-                (Some(LayoutMode::Manual), Some(pos)) => (pos.clone(), LayoutMode::Manual),
+                (Some(LayoutMode::Manual), Some(pos)) => (*pos, LayoutMode::Manual),
                 _ => (auto_pos, LayoutMode::Automatic),
             };
 
@@ -311,7 +311,7 @@ fn compute_radial_layout_inner(
             self.out.push(PositionedNode {
                 node_id: node.id.clone(),
                 bounds: Rect::from_center(final_pos.x, final_pos.y, w, h),
-                position: final_pos.clone(),
+                position: final_pos,
                 side,
                 is_detached,
                 layout_mode: mode,
@@ -361,7 +361,7 @@ fn compute_radial_layout_inner(
             .copied()
             .unwrap_or((config.min_node_width, config.node_height));
         let (root_pos, root_mode) = match (&root_node.layout_mode, &root_node.position) {
-            (Some(LayoutMode::Manual), Some(pos)) => (pos.clone(), LayoutMode::Manual),
+            (Some(LayoutMode::Manual), Some(pos)) => (*pos, LayoutMode::Manual),
             _ => (Position { x: 0.0, y: 0.0 }, LayoutMode::Automatic),
         };
 
@@ -376,7 +376,7 @@ fn compute_radial_layout_inner(
         positioned.push(PositionedNode {
             node_id: root_node.id.clone(),
             bounds: Rect::from_center(root_pos.x, root_pos.y, root_w, root_h),
-            position: root_pos.clone(),
+            position: root_pos,
             side: RadialSide::Root,
             is_detached: false,
             layout_mode: root_mode,

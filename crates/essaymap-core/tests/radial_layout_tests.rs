@@ -155,9 +155,9 @@ fn m3_lay_05_rigid_subtree_drag_translates_node_and_all_descendants_together() {
     let cfg = LayoutConfig::default();
 
     let before = compute_radial_layout(&doc, &cfg);
-    let a_before = before.node(&a).unwrap().position.clone();
-    let a1_before = before.node(&a1).unwrap().position.clone();
-    let a2_before = before.node(&a2).unwrap().position.clone();
+    let a_before = before.node(&a).unwrap().position;
+    let a1_before = before.node(&a1).unwrap().position;
+    let a2_before = before.node(&a2).unwrap().position;
     let edges_before = doc.edges.clone();
 
     move_node_position(&mut doc, &a, 120.0, -45.0, &cfg).unwrap();
@@ -194,13 +194,12 @@ fn m3_lay_06_sibling_placement_nudges_overlapping_manual_subtrees() {
         .iter()
         .find(|n| n.id == far_manual)
         .unwrap()
-        .position
-        .clone();
+        .position;
 
     // Drag B right on top of A's position so B collides with automatic node A.
     let layout_pre = compute_radial_layout(&doc, &cfg);
-    let a_pos = layout_pre.node(&a).unwrap().position.clone();
-    let b_pos = layout_pre.node(&b).unwrap().position.clone();
+    let a_pos = layout_pre.node(&a).unwrap().position;
+    let b_pos = layout_pre.node(&b).unwrap().position;
     move_node_position(&mut doc, &b, a_pos.x - b_pos.x, a_pos.y - b_pos.y, &cfg).unwrap();
 
     // Add a new sibling and resolve manual collisions.
@@ -217,8 +216,7 @@ fn m3_lay_06_sibling_placement_nudges_overlapping_manual_subtrees() {
         .iter()
         .find(|n| n.id == far_manual)
         .unwrap()
-        .position
-        .clone();
+        .position;
     assert_eq!(
         far_pos_before, far_pos_after,
         "non-colliding manual node must stay untouched"
