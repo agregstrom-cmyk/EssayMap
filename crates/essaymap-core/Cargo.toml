@@ -1,0 +1,13 @@
+[package]
+name = "essaymap-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Core domain model, canonical schema validation, layout, and I/O engine for EssayMap."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+jsonschema.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,220 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://essaymap.local/schemas/map.v1.schema.json",
+  "title": "EssayMap Canonical Document v1",
+  "description": "Canonical JSON schema for EssayMap 1.0 map.json documents.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "rootNodeId",
+    "detachedRootIds",
+    "nodes",
+    "edges"
+  ],
+  "properties": {
+    "format": {
+      "const": "essaymap"
+    },
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "rootNodeId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "detachedRootIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/Node"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Edge"
+      }
+    },
+    "view": {
+      "$ref": "#/$defs/ViewState"
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "RichTextSpan": {
+      "type": "object",
+      "required": ["text"],
+      "properties": {
+        "text": { "type": "string" },
+        "bold": { "type": "boolean" },
+        "italic": { "type": "boolean" },
+        "underline": { "type": "boolean" },
+        "colour": { "type": "string" },
+        "highlight": { "type": "string" },
+        "href": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "NodeLink": {
+      "type": "object",
+      "required": ["url"],
+      "properties": {
+        "url": { "type": "string", "minLength": 1 },
+        "label": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "Attachment": {
+      "type": "object",
+      "required": ["id", "kind", "filename", "assetPath", "mimeType", "sizeBytes"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["image", "file"] },
+        "filename": { "type": "string", "minLength": 1 },
+        "assetPath": {
+          "type": "string",
+          "pattern": "^assets/[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*$"
+        },
+        "mimeType": { "type": "string", "minLength": 1 },
+        "sizeBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 26214400
+        },
+        "altText": { "type": "string" },
+        "sha256": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "Position": {
+      "type": "object",
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" }
+      },
+      "additionalProperties": false
+    },
+    "Node": {
+      "type": "object",
+      "required": ["id", "text"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "text": { "type": "string" },
+        "richText": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/RichTextSpan" }
+        },
+        "note": { "type": "string" },
+        "noteRichText": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/RichTextSpan" }
+        },
+        "links": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/NodeLink" }
+        },
+        "attachments": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Attachment" }
+        },
+        "icon": { "type": ["string", "null"] },
+        "style": {
+          "type": "object",
+          "properties": {
+            "fontFamily": { "type": "string" },
+            "fallbackFont": { "type": "string" },
+            "fontSize": { "type": "number", "minimum": 8, "maximum": 72 },
+            "alignment": { "enum": ["left", "centre", "right"] },
+            "shape": { "enum": ["rounded", "rectangle", "pill", "stadium", "underline"] },
+            "colour": { "type": "string" },
+            "fillColour": { "type": "string" },
+            "borderColour": { "type": "string" },
+            "bold": { "type": "boolean" }
+          },
+          "additionalProperties": true
+        },
+        "metadata": {
+          "type": "object",
+          "properties": {
+            "tags": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "createdAt": { "type": "string" },
+            "updatedAt": { "type": "string" }
+          },
+          "additionalProperties": true
+        },
+        "position": {
+          "description": "Canvas coordinates in logical pixels relative to the primary root origin (0, 0) (+x right, +y down). Null when layoutMode is 'automatic'; persisted when layoutMode is 'manual' or for detached branch placement.",
+          "oneOf": [
+            { "$ref": "#/$defs/Position" },
+            { "type": "null" }
+          ]
+        },
+        "layoutMode": {
+          "description": "'automatic' computes coordinates deterministically relative to the primary root (0, 0); 'manual' persists the user's explicit root-relative position.",
+          "enum": ["automatic", "manual"]
+        }
+      },
+      "additionalProperties": true
+    },
+    "Edge": {
+      "oneOf": [
+        {
+          "description": "Strictly directional hierarchical edge from parent (source) to child (target).",
+          "type": "object",
+          "required": ["id", "type", "source", "target", "order"],
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "type": { "const": "child" },
+            "source": { "type": "string", "minLength": 1, "description": "Parent node ID." },
+            "target": { "type": "string", "minLength": 1, "description": "Child node ID." },
+            "order": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Zero-based sibling index among child edges sharing this source."
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Non-hierarchical directional association edge from source to target; never affects hierarchy or outline order.",
+          "type": "object",
+          "required": ["id", "type", "source", "target"],
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "type": { "const": "cross-link" },
+            "source": { "type": "string", "minLength": 1, "description": "Origin node ID." },
+            "target": { "type": "string", "minLength": 1, "description": "Destination node ID." },
+            "label": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ViewState": {
+      "type": "object",
+      "properties": {
+        "zoom": { "type": "number", "minimum": 0.1, "maximum": 5.0 },
+        "viewport": { "$ref": "#/$defs/Position" },
+        "collapsedNodeIds": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

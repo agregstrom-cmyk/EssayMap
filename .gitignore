@@ -1,0 +1,22 @@
+# Rust / Cargo
+/target/
+**/target/
+**/*.rs.bk
+
+# Node / Frontend
+node_modules/
+ui/dist/
+*.log
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# Test artifacts
+coverage/
+playwright-report/
+test-results/
