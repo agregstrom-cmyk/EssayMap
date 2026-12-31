@@ -1,12 +1,43 @@
 :root {
   color-scheme: light;
   font-family: "Segoe UI", system-ui, sans-serif;
+  --content-font: "Segoe UI", system-ui, sans-serif;
+  --text-scale: 1;
   --bg-surface: #ffffff;
   --bg-subtle: #f3f5f8;
   --text-primary: #1f2933;
   --border-colour: #cbd2d9;
   --accent-colour: #1d4ed8;
   --accent-text: #ffffff;
+  --alert-bg: #fef2f2;
+  --alert-text: #991b1b;
+  --alert-border: #dc2626;
+}
+
+.essaymap-shell[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-surface: #111827;
+  --bg-subtle: #1f2937;
+  --text-primary: #f9fafb;
+  --border-colour: #4b5563;
+  --accent-colour: #60a5fa;
+  --accent-text: #0f172a;
+  --alert-bg: #450a0a;
+  --alert-text: #fecaca;
+  --alert-border: #f87171;
+}
+
+.essaymap-shell[data-theme="high-contrast"] {
+  color-scheme: dark;
+  --bg-surface: #000000;
+  --bg-subtle: #000000;
+  --text-primary: #ffffff;
+  --border-colour: #ffffff;
+  --accent-colour: #ffff00;
+  --accent-text: #000000;
+  --alert-bg: #000000;
+  --alert-text: #ffff00;
+  --alert-border: #ffff00;
 }
 
 * {
@@ -23,33 +54,81 @@ body {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: var(--content-font);
+  font-size: calc(1rem * var(--text-scale, 1));
 }
 
 .essaymap-header {
   display: flex;
-  align-items: center;
-  gap: 1rem;
+  flex-direction: column;
+  gap: 0.45rem;
   padding: 0.5rem 1rem;
   border-bottom: 1px solid var(--border-colour);
   background: var(--bg-subtle);
 }
 
+.essaymap-header-top {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
 .essaymap-title {
   margin: 0;
-  font-size: 1.125rem;
+  font-size: 1.125em;
+}
+
+.essaymap-ribbon-tabs {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.ribbon-section-tab {
+  padding: 0.25rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.ribbon-section-tab.is-active {
+  border-color: var(--accent-colour);
+  background: var(--bg-surface);
+  font-weight: 600;
 }
 
 .essaymap-ribbon {
   display: flex;
   flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.ribbon-overflow-menu {
+  display: flex;
   gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border-colour);
+  border-radius: 0.35rem;
+  background: var(--bg-surface);
 }
 
 .essaymap-body {
+  position: relative;
   display: grid;
-  grid-template-columns: 180px 1fr 280px;
+  grid-template-columns: 200px 1fr 280px;
   flex: 1;
   min-height: 0;
+}
+
+.essaymap-body.is-inspector-hidden {
+  grid-template-columns: 200px 1fr;
+}
+
+.essaymap-body.is-compact {
+  grid-template-columns: 64px 1fr;
 }
 
 .essaymap-tabs,
@@ -60,10 +139,69 @@ body {
 
 .essaymap-tabs {
   border-right: 1px solid var(--border-colour);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.map-tab-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.map-tab-button {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--border-colour);
+  border-radius: 0.35rem;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-tab-button.is-selected {
+  border-color: var(--accent-colour);
+  outline: 2px solid var(--accent-colour);
+  outline-offset: 1px;
+  font-weight: 600;
+}
+
+.map-tab-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 0.25rem;
+  background: var(--bg-subtle);
+  flex-shrink: 0;
+}
+
+.map-tab-unsaved-dot {
+  margin-left: auto;
+  color: var(--accent-colour);
+  font-weight: 700;
 }
 
 .essaymap-inspector {
   border-left: 1px solid var(--border-colour);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.essaymap-inspector.is-overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 300px;
+  z-index: 20;
+  box-shadow: -4px 0 16px rgba(15, 23, 42, 0.2);
 }
 
 .essaymap-workspace {
@@ -84,13 +222,14 @@ body {
   height: 100%;
 }
 
-.collapsed-badge {
+.collapsed-badge,
+.notes-badge {
   display: inline-block;
   margin-left: 0.35rem;
   padding: 0 0.35rem;
   border-radius: 999px;
   border: 1px solid var(--border-colour);
-  font-size: 0.75rem;
+  font-size: 0.75em;
   font-weight: 600;
 }
 
@@ -117,17 +256,12 @@ body {
   stroke-dasharray: 3 3;
 }
 
-.map-cross-link-label {
-  fill: var(--text-primary);
-  font-size: 0.75rem;
-}
-
 .map-node-button.is-detached {
   border-style: dashed;
 }
 
 .detached-badge {
-  font-size: 0.75rem;
+  font-size: 0.75em;
   font-style: italic;
 }
 
@@ -148,7 +282,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(15, 23, 42, 0.55);
+  z-index: 40;
 }
 
 .modal-card {
@@ -158,16 +293,47 @@ body {
   border-radius: 0.5rem;
   padding: 1.25rem;
   min-width: 320px;
-  max-width: 480px;
+  max-width: 520px;
+  max-height: 90vh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+}
+
+.modal-card-wide {
+  min-width: 420px;
 }
 
 .modal-actions {
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
+}
+
+.shortcut-customiser {
+  border: 1px solid var(--border-colour);
+  border-radius: 0.35rem;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.shortcut-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.shortcut-conflict-alert {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--alert-border);
+  border-radius: 0.35rem;
+  background: var(--alert-bg);
+  color: var(--alert-text);
+  font-weight: 600;
 }
 
 .map-node-wrapper {
@@ -181,6 +347,7 @@ body {
   border: 2px solid var(--border-colour);
   background: var(--bg-surface);
   color: var(--text-primary);
+  font-family: var(--content-font);
   cursor: pointer;
 }
 
@@ -220,7 +387,7 @@ body {
   padding: 0.4rem 1rem;
   border-top: 1px solid var(--border-colour);
   background: var(--bg-subtle);
-  font-size: 0.875rem;
+  font-size: 0.875em;
 }
 
 .sr-only {
@@ -237,7 +404,8 @@ body {
 
 @media (forced-colors: active) {
   .map-node-button.is-selected,
-  .outline-item.is-selected {
+  .outline-item.is-selected,
+  .map-tab-button.is-selected {
     outline: 2px solid Highlight;
   }
   .map-edge-line {

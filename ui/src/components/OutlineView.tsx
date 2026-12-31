@@ -18,6 +18,7 @@ export interface OutlineViewProps {
   onEditDraftChange: (value: string) => void;
   onCommitEdit: () => void;
   onCancelEdit: () => void;
+  onAddChild: (parentId: string) => void;
   onAddSibling: (targetId: string) => void;
   onIndentNode: (nodeId: string) => void;
   onOutdentNode: (nodeId: string) => void;
@@ -37,6 +38,7 @@ export function OutlineView({
   onEditDraftChange,
   onCommitEdit,
   onCancelEdit,
+  onAddChild,
   onAddSibling,
   onIndentNode,
   onOutdentNode,
@@ -64,6 +66,9 @@ export function OutlineView({
     idx: number,
     nodeId: string,
   ) => {
+    if (editingNodeId || event.ctrlKey || event.metaKey) {
+      return;
+    }
     if (event.altKey && event.key === "ArrowUp") {
       event.preventDefault();
       onReorderSibling(nodeId, -1);
@@ -82,16 +87,19 @@ export function OutlineView({
       if (prev) {
         onSelectNode(prev.nodeId, false);
       }
-    } else if (event.key === "Tab" && event.shiftKey) {
+    } else if (event.key === "Tab" && event.shiftKey && !event.altKey) {
       event.preventDefault();
       onOutdentNode(nodeId);
-    } else if (event.key === "Tab") {
+    } else if (event.key === "Tab" && !event.altKey) {
       event.preventDefault();
       onIndentNode(nodeId);
+    } else if (event.key === "Insert") {
+      event.preventDefault();
+      onAddChild(nodeId);
     } else if (event.key === "F2") {
       event.preventDefault();
       onStartEdit(nodeId);
-    } else if (event.key === "Enter") {
+    } else if (event.key === "Enter" && !event.altKey) {
       event.preventDefault();
       onAddSibling(nodeId);
     } else if (event.key === "Delete" && event.shiftKey) {
@@ -104,6 +112,7 @@ export function OutlineView({
   };
 
   const handleEditKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    event.stopPropagation();
     if (event.key === "Enter") {
       event.preventDefault();
       onCommitEdit();
@@ -163,6 +172,9 @@ export function OutlineView({
           ) : (
             <>
               <span className="outline-node-text">{item.text}</span>
+              {item.hasNotes && (
+                <span className="notes-badge"> ({t("a11y.hasNotes")})</span>
+              )}
               {item.isDetached && (
                 <span className="detached-badge"> ({t("a11y.detachedState")})</span>
               )}

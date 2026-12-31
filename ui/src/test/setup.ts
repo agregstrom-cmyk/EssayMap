@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import axe from "axe-core";
+import { beforeEach } from "vitest";
 
 if (typeof window !== "undefined" && typeof window.PointerEvent === "undefined") {
   window.PointerEvent = window.MouseEvent as unknown as typeof PointerEvent;
@@ -38,6 +39,10 @@ if (
     value: memoryStorage,
   });
 }
+
+beforeEach(() => {
+  window.localStorage?.clear();
+});
 
 export async function runWcag22AaAudit(container: HTMLElement): Promise<axe.AxeResults> {
   return axe.run(container, {
