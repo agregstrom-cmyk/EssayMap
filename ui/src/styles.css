@@ -192,6 +192,138 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  overflow-y: auto;
+}
+
+.inspector-section {
+  border-top: 1px solid var(--border-colour);
+  padding-top: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.inspector-section h3 {
+  margin: 0;
+  font-size: 0.9em;
+}
+
+.note-format-toolbar {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.note-format-toolbar button[aria-pressed="true"] {
+  border-color: var(--accent-colour);
+  background: var(--accent-colour);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.note-rich-preview {
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border-colour);
+  border-radius: 0.3rem;
+  background: var(--bg-surface);
+  white-space: pre-wrap;
+}
+
+.inspector-alert {
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--alert-border);
+  border-radius: 0.3rem;
+  background: var(--alert-bg);
+  color: var(--alert-text);
+  font-weight: 600;
+}
+
+.tag-list,
+.link-list,
+.attachment-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.tag-chip,
+.link-item,
+.attachment-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid var(--border-colour);
+  border-radius: 0.3rem;
+  background: var(--bg-surface);
+}
+
+.attachment-image-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--accent-colour);
+  border-radius: 0.3rem;
+  padding: 0.25rem 0.5rem;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.node-icon-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-right: 0.3rem;
+}
+
+.map-node-button.shape-rectangle {
+  border-radius: 0.15rem;
+}
+
+.map-node-button.shape-pill,
+.map-node-button.shape-stadium {
+  border-radius: 999px;
+}
+
+.map-node-button.shape-underline {
+  border-top: none;
+  border-left: none;
+  border-right: none;
+  border-radius: 0;
+}
+
+.lightbox-card {
+  max-width: min(90vw, 880px);
+  max-height: 90vh;
+}
+
+.lightbox-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.lightbox-title {
+  margin: 0;
+  font-size: 1.05em;
+}
+
+.lightbox-body {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: auto;
+}
+
+.lightbox-image {
+  max-width: 100%;
+  max-height: 72vh;
+  object-fit: contain;
 }
 
 .essaymap-inspector.is-overlay {

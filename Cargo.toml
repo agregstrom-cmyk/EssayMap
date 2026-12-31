@@ -20,6 +20,7 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 quick-xml = "0.37"
 uuid = { version = "1", features = ["v4"] }
 time = { version = "0.3", features = ["formatting", "macros"] }
+sha2 = "0.10"
 tempfile = "3"
 
 [profile.release]

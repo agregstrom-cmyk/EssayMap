@@ -4,12 +4,15 @@ use std::collections::VecDeque;
 
 use crate::invariants::validate_invariants;
 use crate::layout::{LayoutConfig, move_node_position, reapply_automatic_layout};
-use crate::model::MapDocument;
+use crate::model::{MapDocument, NodeStyle};
 use crate::ops::{
     ClipboardBranch, OpsError, add_child, add_cross_link, add_parent, add_sibling,
     delete_cross_link, delete_node_only, delete_subtree, demote_node, disconnect_branch,
     duplicate_branch, edit_cross_link_label, edit_node_text, move_branch, paste_branch,
     promote_node, reconnect_branch, reorder_sibling,
+};
+use crate::rich_content::{
+    add_node_tag, remove_node_attachment, remove_node_tag, set_node_icon, set_node_style,
 };
 
 pub const DEFAULT_MAX_HISTORY: usize = 200;
@@ -87,6 +90,26 @@ pub enum EditCommand {
         dy: f64,
     },
     ReapplyAutomaticLayout,
+    SetNodeStyle {
+        node_id: String,
+        style: NodeStyle,
+    },
+    SetNodeIcon {
+        node_id: String,
+        icon: Option<String>,
+    },
+    AddNodeTag {
+        node_id: String,
+        tag: String,
+    },
+    RemoveNodeTag {
+        node_id: String,
+        tag: String,
+    },
+    RemoveNodeAttachment {
+        node_id: String,
+        attachment_id: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -212,6 +235,29 @@ impl DocumentSession {
             }
             EditCommand::ReapplyAutomaticLayout => {
                 reapply_automatic_layout(&mut working);
+                CommandResult::None
+            }
+            EditCommand::SetNodeStyle { node_id, style } => {
+                set_node_style(&mut working, &node_id, style)?;
+                CommandResult::None
+            }
+            EditCommand::SetNodeIcon { node_id, icon } => {
+                set_node_icon(&mut working, &node_id, icon.as_deref())?;
+                CommandResult::None
+            }
+            EditCommand::AddNodeTag { node_id, tag } => {
+                add_node_tag(&mut working, &node_id, tag)?;
+                CommandResult::None
+            }
+            EditCommand::RemoveNodeTag { node_id, tag } => {
+                remove_node_tag(&mut working, &node_id, &tag)?;
+                CommandResult::None
+            }
+            EditCommand::RemoveNodeAttachment {
+                node_id,
+                attachment_id,
+            } => {
+                remove_node_attachment(&mut working, &node_id, &attachment_id)?;
                 CommandResult::None
             }
         };

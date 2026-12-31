@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from "react";
+import { ImageLightboxModal } from "./components/ImageLightboxModal";
 import { MapView } from "./components/MapView";
 import { OutlineView } from "./components/OutlineView";
 import { t } from "./i18n";
@@ -6,6 +7,9 @@ import { defaultIpc, type EssayMapIpc } from "./ipc/client";
 import {
   addChildNode,
   addCrossLink,
+  addNodeAttachment,
+  addNodeLink,
+  addNodeTag,
   addSiblingNode,
   computeFitViewport,
   computeRadialLayout,
@@ -17,21 +21,38 @@ import {
   demoteNode,
   descendantCount,
   disconnectBranch,
-  editNodeNote,
+  editNodeNoteRichText,
   editNodeText,
   moveNodeSubtree,
   pasteBranch,
   promoteNode,
   reapplyAutomaticLayout,
   reconnectBranch,
+  removeNodeAttachment,
+  removeNodeLink,
+  removeNodeTag,
   reorderSibling,
   resolveManualCollisions,
   setNodeCollapsed,
+  setNodeIcon,
+  updateNodeStyle,
   type ClipboardBranchModel,
   type CrossLinkEdge,
   type MapDocumentModel,
+  type NodeAttachmentModel,
+  type NodeShapeModel,
   type Position,
+  type RichTextSpanModel,
+  type TextAlignmentModel,
 } from "./state/mapState";
+import {
+  CURATED_ICONS,
+  MAX_ATTACHMENT_BYTES,
+  MAX_NODE_FONT_SIZE,
+  MIN_NODE_FONT_SIZE,
+  sanitiseAttachmentFilename,
+  validateExternalUrl,
+} from "./state/richContent";
 import {
   CUSTOMISABLE_SHORTCUT_ACTIONS,
   DEFAULT_SHORTCUTS,
@@ -264,6 +285,22 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
 
   // Reapply automatic layout confirmation modal (§7.5).
   const [reapplyDialogOpen, setReapplyDialogOpen] = useState<boolean>(false);
+
+  // M5 Node Inspector rich content drafts & Image Lightbox state.
+  const [noteFormatDraft, setNoteFormatDraft] = useState<{
+    bold: boolean;
+    italic: boolean;
+    underline: boolean;
+  }>({ bold: false, italic: false, underline: false });
+  const [linkUrlDraft, setLinkUrlDraft] = useState<string>("");
+  const [linkLabelDraft, setLinkLabelDraft] = useState<string>("");
+  const [tagDraft, setTagDraft] = useState<string>("");
+  const [imageAltDraft, setImageAltDraft] = useState<string>("");
+  const [fontSizeDraft, setFontSizeDraft] = useState<string>("16");
+  const [inspectorAlert, setInspectorAlert] = useState<string | null>(null);
+  const [lightboxAttachment, setLightboxAttachment] = useState<NodeAttachmentModel | null>(null);
+  const lightboxTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const nextAttachmentIdRef = useRef<number>(1);
 
   const [focusRestoreTick, setFocusRestoreTick] = useState<number>(0);
 
@@ -669,7 +706,8 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
     crossLinkDialogOpen ||
     reapplyDialogOpen ||
     pendingDelete !== null ||
-    pendingCloseTabId !== null;
+    pendingCloseTabId !== null ||
+    lightboxAttachment !== null;
 
   useEffect(() => {
     const onWindowKeyDown = (event: KeyboardEvent) => {
@@ -851,6 +889,164 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
   }, [doc, ipc]);
 
   const selectedNode = doc.nodes.find((n) => n.id === selectedNodeId);
+  const selectedNodeFontSize = selectedNode?.style?.fontSize;
+
+  useEffect(() => {
+    const firstSpan = selectedNode?.noteRichText?.[0];
+    setNoteFormatDraft({
+      bold: Boolean(firstSpan?.bold),
+      italic: Boolean(firstSpan?.italic),
+      underline: Boolean(firstSpan?.underline),
+    });
+    setInspectorAlert(null);
+  }, [activeTab.id, selectedNodeId]);
+
+  useEffect(() => {
+    setFontSizeDraft(String(selectedNodeFontSize ?? 16));
+  }, [activeTab.id, selectedNodeId, selectedNodeFontSize]);
+
+  const handleToggleNoteFormat = (key: "bold" | "italic" | "underline") => {
+    if (!selectedNode) {
+      return;
+    }
+    const nextFormat = { ...noteFormatDraft, [key]: !noteFormatDraft[key] };
+    setNoteFormatDraft(nextFormat);
+    if (selectedNode.note && selectedNode.note.length > 0) {
+      commitDoc((current) =>
+        editNodeNoteRichText(current, selectedNode.id, selectedNode.note ?? "", nextFormat),
+      );
+    }
+  };
+
+  const handleNoteChange = (value: string) => {
+    if (!selectedNode) {
+      return;
+    }
+    commitDoc((current) =>
+      editNodeNoteRichText(current, selectedNode.id, value, noteFormatDraft),
+    );
+  };
+
+  const handleAddHyperlink = () => {
+    if (!selectedNode) {
+      return;
+    }
+    const check = validateExternalUrl(linkUrlDraft);
+    if (!check.valid) {
+      setInspectorAlert(t("errors.unsafeUrl"));
+      return;
+    }
+    setInspectorAlert(null);
+    commitDoc((current) => addNodeLink(current, selectedNode.id, check.normalised, linkLabelDraft));
+    setLinkUrlDraft("");
+    setLinkLabelDraft("");
+  };
+
+  const handleFontSizeDraftChange = (value: string) => {
+    setFontSizeDraft(value);
+    if (!selectedNode) {
+      return;
+    }
+    const parsed = Number.parseFloat(value);
+    if (!Number.isNaN(parsed) && parsed >= MIN_NODE_FONT_SIZE && parsed <= MAX_NODE_FONT_SIZE) {
+      commitDoc((current) => updateNodeStyle(current, selectedNode.id, { fontSize: parsed }));
+    }
+  };
+
+  const handleAddTag = () => {
+    if (!selectedNode) {
+      return;
+    }
+    const trimmed = tagDraft.trim();
+    if (!trimmed) {
+      return;
+    }
+    commitDoc((current) => addNodeTag(current, selectedNode.id, trimmed));
+    setTagDraft("");
+  };
+
+  const handleAttachFile = (event: ChangeEvent<HTMLInputElement>) => {
+    if (!selectedNode) {
+      return;
+    }
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      setInspectorAlert(t("errors.attachmentTooLarge"));
+      event.target.value = "";
+      return;
+    }
+    setInspectorAlert(null);
+    const safeName = sanitiseAttachmentFilename(file.name);
+    const attId = `att_${nextAttachmentIdRef.current++}`;
+    const ext = safeName.includes(".")
+      ? safeName.slice(safeName.lastIndexOf(".") + 1).replace(/[^A-Za-z0-9_-]/g, "").toLowerCase()
+      : "";
+    const assetPath = ext ? `assets/${attId}.${ext}` : `assets/${attId}`;
+    const isImage = file.type.startsWith("image/");
+    const previewUrl = isImage
+      ? typeof URL !== "undefined" && typeof URL.createObjectURL === "function"
+        ? URL.createObjectURL(file)
+        : "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+      : undefined;
+
+    const attachment: NodeAttachmentModel = {
+      id: attId,
+      kind: isImage ? "image" : "file",
+      filename: safeName,
+      assetPath,
+      mimeType: file.type || "application/octet-stream",
+      sizeBytes: file.size,
+      ...(imageAltDraft.trim() ? { altText: imageAltDraft.trim() } : {}),
+      ...(previewUrl ? { previewUrl } : {}),
+    };
+    commitDoc((current) => addNodeAttachment(current, selectedNode.id, attachment));
+    setImageAltDraft("");
+    event.target.value = "";
+  };
+
+  const handleOpenLightbox = (
+    attachment: NodeAttachmentModel,
+    trigger: HTMLButtonElement,
+  ) => {
+    lightboxTriggerRef.current = trigger;
+    setLightboxAttachment(attachment);
+  };
+
+  const handleCloseLightbox = useCallback(() => {
+    setLightboxAttachment(null);
+    lightboxTriggerRef.current?.focus();
+  }, []);
+
+  const renderRichNoteSpan = (span: RichTextSpanModel, index: number): ReactNode => {
+    let content: ReactNode = span.text;
+    if (span.underline) {
+      content = <u>{content}</u>;
+    }
+    if (span.italic) {
+      content = <em>{content}</em>;
+    }
+    if (span.bold) {
+      content = <strong>{content}</strong>;
+    }
+    if (span.href) {
+      const url = span.href;
+      content = (
+        <a
+          href={url}
+          onClick={(e) => {
+            e.preventDefault();
+            void ipc.openExternalUrl?.(url);
+          }}
+        >
+          {content}
+        </a>
+      );
+    }
+    return <span key={index}>{content}</span>;
+  };
   const isSelectedDetachedRoot = doc.detachedRootIds.includes(selectedNodeId);
   const isSelectedCollapsed = doc.view.collapsedNodeIds.includes(selectedNodeId);
   const selectedHasChildren = doc.edges.some(
@@ -1210,6 +1406,11 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
             className={`essaymap-inspector${isOverlayInspector ? " is-overlay" : ""}`}
           >
             <h2>{t("inspector.panelTitle")}</h2>
+            {inspectorAlert && (
+              <div role="alert" className="inspector-alert">
+                {inspectorAlert}
+              </div>
+            )}
             {selectedNode && (
               <>
                 <label className="inspector-field">
@@ -1225,18 +1426,295 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
                   />
                 </label>
 
-                <label className="inspector-field">
-                  <span>{t("inspector.notes")}</span>
-                  <textarea
-                    rows={4}
-                    value={selectedNode.note ?? ""}
-                    onChange={(e) =>
-                      commitDoc((current) =>
-                        editNodeNote(current, selectedNode.id, e.target.value),
-                      )
-                    }
-                  />
-                </label>
+                <div className="inspector-section">
+                  <div className="note-format-toolbar">
+                    <button
+                      type="button"
+                      aria-pressed={noteFormatDraft.bold}
+                      onClick={() => handleToggleNoteFormat("bold")}
+                    >
+                      {t("inspector.noteBold")}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={noteFormatDraft.italic}
+                      onClick={() => handleToggleNoteFormat("italic")}
+                    >
+                      {t("inspector.noteItalic")}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={noteFormatDraft.underline}
+                      onClick={() => handleToggleNoteFormat("underline")}
+                    >
+                      {t("inspector.noteUnderline")}
+                    </button>
+                  </div>
+
+                  <label className="inspector-field">
+                    <span>{t("inspector.notes")}</span>
+                    <textarea
+                      rows={4}
+                      value={selectedNode.note ?? ""}
+                      onChange={(e) => handleNoteChange(e.target.value)}
+                    />
+                  </label>
+
+                  {selectedNode.noteRichText && selectedNode.noteRichText.length > 0 && (
+                    <div data-testid="note-rich-preview" className="note-rich-preview">
+                      {selectedNode.noteRichText.map(renderRichNoteSpan)}
+                    </div>
+                  )}
+                </div>
+
+                <div className="inspector-section">
+                  <h3>{t("inspector.links")}</h3>
+                  <label className="inspector-field">
+                    <span>{t("inspector.hyperlinkUrl")}</span>
+                    <input
+                      type="text"
+                      value={linkUrlDraft}
+                      onChange={(e) => setLinkUrlDraft(e.target.value)}
+                    />
+                  </label>
+                  <label className="inspector-field">
+                    <span>{t("inspector.hyperlinkLabel")}</span>
+                    <input
+                      type="text"
+                      value={linkLabelDraft}
+                      onChange={(e) => setLinkLabelDraft(e.target.value)}
+                    />
+                  </label>
+                  <button type="button" onClick={handleAddHyperlink}>
+                    {t("inspector.addHyperlink")}
+                  </button>
+                  {(selectedNode.links?.length ?? 0) > 0 && (
+                    <ul className="link-list">
+                      {selectedNode.links!.map((link, idx) => (
+                        <li key={`${link.url}-${idx}`} className="link-item">
+                          <a
+                            href={link.url}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              void ipc.openExternalUrl?.(link.url);
+                            }}
+                          >
+                            {link.label || link.url}
+                          </a>
+                          <button
+                            type="button"
+                            aria-label={t("inspector.removeHyperlink")}
+                            onClick={() =>
+                              commitDoc((current) =>
+                                removeNodeLink(current, selectedNode.id, idx),
+                              )
+                            }
+                          >
+                            ×
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="inspector-section">
+                  <h3>{t("inspector.style")}</h3>
+                  <label className="inspector-field">
+                    <span>{t("inspector.nodeShape")}</span>
+                    <select
+                      value={selectedNode.style?.shape ?? "rounded"}
+                      onChange={(e) =>
+                        commitDoc((current) =>
+                          updateNodeStyle(current, selectedNode.id, {
+                            shape: e.target.value as NodeShapeModel,
+                          }),
+                        )
+                      }
+                    >
+                      <option value="rounded">{t("inspector.shapeRounded")}</option>
+                      <option value="rectangle">{t("inspector.shapeRectangle")}</option>
+                      <option value="pill">{t("inspector.shapePill")}</option>
+                      <option value="stadium">{t("inspector.shapeStadium")}</option>
+                      <option value="underline">{t("inspector.shapeUnderline")}</option>
+                    </select>
+                  </label>
+
+                  <label className="inspector-field">
+                    <span>{t("inspector.textAlignment")}</span>
+                    <select
+                      value={selectedNode.style?.alignment ?? "left"}
+                      onChange={(e) =>
+                        commitDoc((current) =>
+                          updateNodeStyle(current, selectedNode.id, {
+                            alignment: e.target.value as TextAlignmentModel,
+                          }),
+                        )
+                      }
+                    >
+                      <option value="left">{t("inspector.alignLeft")}</option>
+                      <option value="centre">{t("inspector.alignCentre")}</option>
+                      <option value="right">{t("inspector.alignRight")}</option>
+                    </select>
+                  </label>
+
+                  <label className="inspector-field">
+                    <span>{t("inspector.nodeFontSize")}</span>
+                    <input
+                      type="number"
+                      min={MIN_NODE_FONT_SIZE}
+                      max={MAX_NODE_FONT_SIZE}
+                      value={fontSizeDraft}
+                      onChange={(e) => handleFontSizeDraftChange(e.target.value)}
+                    />
+                  </label>
+
+                  <label className="inspector-field">
+                    <span>{t("inspector.fillColour")}</span>
+                    <input
+                      type="color"
+                      value={selectedNode.style?.fillColour ?? "#ffffff"}
+                      onChange={(e) =>
+                        commitDoc((current) =>
+                          updateNodeStyle(current, selectedNode.id, {
+                            fillColour: e.target.value,
+                          }),
+                        )
+                      }
+                    />
+                  </label>
+
+                  <label className="inspector-field">
+                    <span>{t("inspector.borderColour")}</span>
+                    <input
+                      type="color"
+                      value={selectedNode.style?.borderColour ?? "#cbd2d9"}
+                      onChange={(e) =>
+                        commitDoc((current) =>
+                          updateNodeStyle(current, selectedNode.id, {
+                            borderColour: e.target.value,
+                          }),
+                        )
+                      }
+                    />
+                  </label>
+
+                  <label className="inspector-field">
+                    <span>{t("inspector.nodeIcon")}</span>
+                    <select
+                      value={selectedNode.icon ?? ""}
+                      onChange={(e) =>
+                        commitDoc((current) =>
+                          setNodeIcon(current, selectedNode.id, e.target.value || null),
+                        )
+                      }
+                    >
+                      <option value="">{t("inspector.iconNone")}</option>
+                      {CURATED_ICONS.map((icon) => (
+                        <option key={icon.id} value={icon.id}>
+                          {icon.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <div className="inspector-section">
+                  <h3>{t("inspector.tags")}</h3>
+                  <label className="inspector-field">
+                    <span>{t("inspector.addTag")}</span>
+                    <input
+                      type="text"
+                      value={tagDraft}
+                      onChange={(e) => setTagDraft(e.target.value)}
+                    />
+                  </label>
+                  <button type="button" onClick={handleAddTag}>
+                    {t("inspector.addTag")}
+                  </button>
+                  <ul aria-label={t("inspector.nodeTags")} className="tag-list">
+                    {(selectedNode.metadata?.tags ?? []).map((tag) => (
+                      <li key={tag} className="tag-chip">
+                        <span>{tag}</span>
+                        <button
+                          type="button"
+                          aria-label={t("inspector.removeTag", { tag })}
+                          onClick={() =>
+                            commitDoc((current) =>
+                              removeNodeTag(current, selectedNode.id, tag),
+                            )
+                          }
+                        >
+                          ×
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="inspector-section">
+                  <h3>{t("inspector.attachments")}</h3>
+                  <label className="inspector-field">
+                    <span>{t("inspector.imageAltText")}</span>
+                    <input
+                      type="text"
+                      value={imageAltDraft}
+                      onChange={(e) => setImageAltDraft(e.target.value)}
+                    />
+                  </label>
+                  <label className="inspector-field">
+                    <span>{t("inspector.attachFile")}</span>
+                    <input type="file" onChange={handleAttachFile} />
+                  </label>
+                  {(selectedNode.attachments?.length ?? 0) > 0 && (
+                    <ul className="attachment-list">
+                      {selectedNode.attachments!.map((att) => (
+                        <li key={att.id} className="attachment-item">
+                          {att.kind === "image" ? (
+                            <button
+                              type="button"
+                              aria-label={t("inspector.openImageNamed", {
+                                filename: att.filename,
+                              })}
+                              className="attachment-image-button"
+                              onClick={(e) => handleOpenLightbox(att, e.currentTarget)}
+                            >
+                              <svg
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                width="16"
+                                height="16"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                              >
+                                <rect x="3" y="3" width="18" height="18" rx="2" />
+                                <circle cx="8.5" cy="8.5" r="1.5" />
+                                <path d="M21 15l-5-5L5 21" />
+                              </svg>
+                              <span>{att.filename}</span>
+                            </button>
+                          ) : (
+                            <span>{att.filename}</span>
+                          )}
+                          <button
+                            type="button"
+                            aria-label={t("inspector.removeAttachment", {
+                              filename: att.filename,
+                            })}
+                            onClick={() =>
+                              commitDoc((current) =>
+                                removeNodeAttachment(current, selectedNode.id, att.id),
+                              )
+                            }
+                          >
+                            ×
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               </>
             )}
 
@@ -1518,6 +1996,10 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
             </div>
           </div>
         </div>
+      )}
+
+      {lightboxAttachment && (
+        <ImageLightboxModal attachment={lightboxAttachment} onClose={handleCloseLightbox} />
       )}
     </div>
   );
