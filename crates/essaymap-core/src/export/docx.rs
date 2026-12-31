@@ -1,5 +1,6 @@
 //! Word 2021+ / Microsoft 365 OOXML DOCX exporter.
 
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{Cursor, Write};
 use std::path::Path;
@@ -11,8 +12,33 @@ use thiserror::Error;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
+use crate::export::ExportReport;
 use crate::model::MapDocument;
 use crate::ops::{OutlineItem, project_outline};
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DocxPreset {
+    #[default]
+    EssayOutline,
+    BulletPlan,
+    SelectedBranch {
+        root_node_id: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FullDocxExportOptions {
+    pub preset: DocxPreset,
+    pub level4_mode: Level4Mode,
+    pub apply_map_font: bool,
+    pub include_notes: bool,
+    pub include_images: bool,
+    pub include_cross_links: bool,
+    pub include_detached: bool,
+    pub include_tags_and_icons: bool,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -442,4 +468,12 @@ pub fn export_docx_to_file(
     drop(file);
     fs::rename(&tmp_path, path)?;
     Ok(())
+}
+
+pub fn export_docx_with_assets(
+    _doc: &MapDocument,
+    _assets: &BTreeMap<String, Vec<u8>>,
+    _options: &FullDocxExportOptions,
+) -> Result<(Vec<u8>, ExportReport), ExportError> {
+    todo!("M7 TDD: implement export_docx_with_assets after Red-phase verification")
 }

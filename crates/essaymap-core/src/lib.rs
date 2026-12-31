@@ -1,6 +1,7 @@
 //! Core domain model, canonical schema validation, structural invariants, radial layout, preferences, package I/O, tree operations, undo/redo sessions, and exports for EssayMap.
 
 pub mod export;
+pub mod import;
 pub mod invariants;
 pub mod layout;
 pub mod library;
