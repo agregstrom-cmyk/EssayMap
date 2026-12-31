@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from "react";
+import { AboutLicencesModal } from "./components/AboutLicencesModal";
 import { ExportModal } from "./components/ExportModal";
 import { FindReplaceBar } from "./components/FindReplaceBar";
 import { ImageLightboxModal } from "./components/ImageLightboxModal";
@@ -373,6 +374,7 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
   // M7 Export & Import modal visibility.
   const [exportModalOpen, setExportModalOpen] = useState<boolean>(false);
   const [importModalOpen, setImportModalOpen] = useState<boolean>(false);
+  const [aboutModalOpen, setAboutModalOpen] = useState<boolean>(false);
 
   const [focusRestoreTick, setFocusRestoreTick] = useState<number>(0);
 
@@ -785,7 +787,8 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
     versionHistoryOpen ||
     libraryOpen ||
     exportModalOpen ||
-    importModalOpen;
+    importModalOpen ||
+    aboutModalOpen;
 
   // M6: Check for pending crash recovery sessions on mount.
   useEffect(() => {
@@ -1726,6 +1729,14 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
           <button
             type="button"
             data-ribbon-group="file"
+            title={t("ribbon.aboutLicences")}
+            onClick={() => setAboutModalOpen(true)}
+          >
+            {t("ribbon.aboutLicences")}
+          </button>
+          <button
+            type="button"
+            data-ribbon-group="file"
             title={t("ribbon.options")}
             onClick={handleOpenOptions}
           >
@@ -2589,6 +2600,15 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
           }}
           onClose={() => {
             setImportModalOpen(false);
+            restoreWorkspaceFocus();
+          }}
+        />
+      )}
+
+      {aboutModalOpen && (
+        <AboutLicencesModal
+          onClose={() => {
+            setAboutModalOpen(false);
             restoreWorkspaceFocus();
           }}
         />

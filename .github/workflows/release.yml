@@ -1,0 +1,101 @@
+name: Release Windows x64 Installer
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    name: Full Acceptance & Core Verification
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: cargo test -p essaymap-core
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo fmt --all -- --check
+      - run: npm --prefix ui ci
+      - run: npm --prefix ui run typecheck
+      - run: npm --prefix ui test
+      - run: npm --prefix ui run build
+
+  build-and-sign:
+    name: Build Windows x64 Per-User NSIS Installer (SignPath Ready)
+    runs-on: windows-latest
+    needs: [verify]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm --prefix ui ci
+      - run: npm --prefix ui run build
+      - name: Build Windows x64 per-user NSIS installer
+        run: .\ui\node_modules\.bin\tauri.cmd build --bundles nsis
+
+      - name: Enforce footprint budgets (<= 100 MB installer, <= 250 MB binary)
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem -Path "target/release/bundle/nsis" -Filter "*-setup.exe" | Select-Object -First 1
+          $exe = Get-Item "target/release/essaymap.exe"
+          $installerMb = [math]::Round($installer.Length / 1MB, 2)
+          $installedMb = [math]::Round($exe.Length / 1MB, 2)
+          Write-Output "Installer: $($installer.Name) = $installerMb MB"
+          Write-Output "Binary: $($exe.Name) = $installedMb MB"
+          if ($installerMb -gt 100) { throw "Installer exceeds 100 MB budget" }
+          if ($installedMb -gt 250) { throw "Installed binary exceeds 250 MB budget" }
+
+      - name: Package unsigned artifacts for SignPath.io OSS signing
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "release-artifacts" | Out-Null
+          Copy-Item "target/release/bundle/nsis/*-setup.exe" "release-artifacts/"
+          Copy-Item "LICENSE" "release-artifacts/"
+          Copy-Item "THIRD_PARTY_NOTICES.md" "release-artifacts/"
+          Compress-Archive -Path "release-artifacts/*-setup.exe" -DestinationPath "release-artifacts/unsigned-installer.zip" -Force
+
+      - name: Submit to SignPath.io (when SIGNPATH_API_TOKEN secret is configured)
+        if: ${{ env.SIGNPATH_ENABLED == 'true' }}
+        env:
+          SIGNPATH_ENABLED: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        uses: SignPath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORG_ID }}
+          project-slug: ${{ secrets.SIGNPATH_PROJECT_SLUG || 'EssayMap' }}
+          signing-policy-slug: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: unsigned-installer
+          wait-for-completion: true
+          output-artifact-directory: release-artifacts/signed
+
+      - name: Generate SHA-256 checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path "release-artifacts" -Filter "*.exe" | ForEach-Object {
+            $hash = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)"
+          } | Set-Content -Path "release-artifacts/SHA256SUMS.txt"
+
+      - name: Upload release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: essaymap-windows-x64-installer
+          path: release-artifacts/

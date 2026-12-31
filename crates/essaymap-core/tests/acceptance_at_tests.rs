@@ -480,8 +480,8 @@ fn m8_at_10_5000_node_capacity_and_performance_budgets() {
         height: 800.0,
     };
     let t_cull = Instant::now();
-    let visible = query_visible_in_rect(&layout, &viewport);
-    assert!(!visible.is_empty());
+    let visible = query_visible_in_rect(&loaded.document, &layout, &viewport);
+    assert!(!visible.nodes.is_empty());
     assert!(
         t_cull.elapsed().as_millis() < 33,
         "5k viewport culling exceeded 33 ms: {:?}",

@@ -34,6 +34,7 @@
     "exportOptions": "Export map",
     "importMap": "Import map",
     "versionHistory": "Version history",
+    "aboutLicences": "About & licences",
     "options": "Options"
   },
   "tabs": {
@@ -210,5 +211,15 @@
     "chooseFileLabel": "Choose file to import",
     "importButton": "Import",
     "noFileSelected": "Please choose a valid file to import."
+  },
+  "about": {
+    "title": "About & licences",
+    "versionHeading": "EssayMap 1.0.0",
+    "offlineNotice": "EssayMap runs 100% offline on Windows 11 with zero telemetry and local-only file storage.",
+    "appLicenceHeading": "Application licence",
+    "mitSummary": "Released as open-source software under the MIT License.",
+    "thirdPartyHeading": "Third-party notices",
+    "openDyslexicNotice": "OpenDyslexic font is licensed under the SIL Open Font License 1.1 (OFL-1.1) with automatic fallback to Segoe UI.",
+    "stackNotice": "Built with Tauri v2, Rust, and React under permissive open-source licences (see THIRD_PARTY_NOTICES.md)."
   }
 }
