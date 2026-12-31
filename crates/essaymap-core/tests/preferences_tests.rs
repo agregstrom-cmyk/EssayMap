@@ -26,15 +26,17 @@ fn m4_pref_02_preferences_persist_and_reload_atomically_across_sessions() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("preferences.json");
 
-    let mut prefs = AppPreferences::default();
-    prefs.theme = ThemeMode::Dark;
+    let mut prefs = AppPreferences {
+        theme: ThemeMode::Dark,
+        text_scale_percent: 200,
+        delete_confirm_threshold: 4,
+        inspector_open: false,
+        default_view_mode: ViewPreference::Outline,
+        window_width: 1920,
+        window_height: 1080,
+        ..AppPreferences::default()
+    };
     prefs.set_content_font(OPEN_DYSLEXIC_FONT);
-    prefs.text_scale_percent = 200;
-    prefs.delete_confirm_threshold = 4;
-    prefs.inspector_open = false;
-    prefs.default_view_mode = ViewPreference::Outline;
-    prefs.window_width = 1920;
-    prefs.window_height = 1080;
     prefs
         .shortcuts
         .rebind(ShortcutAction::ToggleView, "Ctrl+Shift+V")
