@@ -7,16 +7,49 @@ use serde_json::Map;
 use thiserror::Error;
 use uuid::Uuid;
 
+use crate::invariants::InvariantViolation;
 use crate::model::{Edge, LayoutMode, MapDocument, Node};
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum OpsError {
     #[error("node not found: {0}")]
     NodeNotFound(String),
+    #[error("edge not found: {0}")]
+    EdgeNotFound(String),
     #[error("cannot add a sibling to the primary root node")]
     CannotAddSiblingToRoot,
+    #[error("cannot add a parent above the primary root node")]
+    CannotAddParentToPrimaryRoot,
+    #[error("cannot delete the primary root node")]
+    CannotDeletePrimaryRoot,
+    #[error("cannot disconnect the primary root node")]
+    CannotDisconnectPrimaryRoot,
+    #[error("cannot move the primary root node")]
+    CannotMovePrimaryRoot,
+    #[error("cannot promote node: {0}")]
+    CannotPromote(String),
+    #[error("cannot demote first sibling: {0}")]
+    CannotDemoteFirstSibling(String),
     #[error("parent not found for node: {0}")]
     ParentNotFound(String),
+    #[error("operation would create a cycle between '{source}' and '{target}'")]
+    CyclePrevented { source: String, target: String },
+    #[error("cross-link cannot connect node '{0}' to itself")]
+    SelfCrossLink(String),
+    #[error("node '{0}' is not a detached root")]
+    NodeNotDetached(String),
+    #[error("selection cannot be empty")]
+    EmptySelection,
+    #[error("structural invariant violation: {0:?}")]
+    InvariantViolation(Vec<InvariantViolation>),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipboardBranch {
+    pub root_id: String,
+    pub nodes: Vec<Node>,
+    pub edges: Vec<Edge>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -231,4 +264,134 @@ pub fn project_outline(doc: &MapDocument) -> Vec<OutlineItem> {
 
     walker.walk(doc.root_node_id.as_str(), 0, 1, 1, false);
     walker.out
+}
+
+pub fn descendant_count(_doc: &MapDocument, _node_id: &str) -> Result<usize, OpsError> {
+    todo!("M2 TDD: implement descendant_count after Red-phase verification")
+}
+
+pub fn add_parent(
+    _doc: &mut MapDocument,
+    _target_id: &str,
+    _text: impl Into<String>,
+) -> Result<String, OpsError> {
+    todo!("M2 TDD: implement add_parent after Red-phase verification")
+}
+
+pub fn reorder_sibling(
+    _doc: &mut MapDocument,
+    _node_id: &str,
+    _new_index: usize,
+) -> Result<(), OpsError> {
+    todo!("M2 TDD: implement reorder_sibling after Red-phase verification")
+}
+
+pub fn move_sibling_up(_doc: &mut MapDocument, _node_id: &str) -> Result<(), OpsError> {
+    todo!("M2 TDD: implement move_sibling_up after Red-phase verification")
+}
+
+pub fn move_sibling_down(_doc: &mut MapDocument, _node_id: &str) -> Result<(), OpsError> {
+    todo!("M2 TDD: implement move_sibling_down after Red-phase verification")
+}
+
+pub fn promote_node(_doc: &mut MapDocument, _node_id: &str) -> Result<(), OpsError> {
+    todo!("M2 TDD: implement promote_node after Red-phase verification")
+}
+
+pub fn demote_node(_doc: &mut MapDocument, _node_id: &str) -> Result<(), OpsError> {
+    todo!("M2 TDD: implement demote_node after Red-phase verification")
+}
+
+pub fn move_branch(
+    _doc: &mut MapDocument,
+    _node_id: &str,
+    _new_parent_id: &str,
+    _new_order: usize,
+) -> Result<(), OpsError> {
+    todo!("M2 TDD: implement move_branch after Red-phase verification")
+}
+
+pub fn delete_subtree(_doc: &mut MapDocument, _node_id: &str) -> Result<usize, OpsError> {
+    todo!("M2 TDD: implement delete_subtree after Red-phase verification")
+}
+
+pub fn delete_node_only(_doc: &mut MapDocument, _node_id: &str) -> Result<(), OpsError> {
+    todo!("M2 TDD: implement delete_node_only after Red-phase verification")
+}
+
+pub fn disconnect_branch(_doc: &mut MapDocument, _node_id: &str) -> Result<(), OpsError> {
+    todo!("M2 TDD: implement disconnect_branch after Red-phase verification")
+}
+
+pub fn reconnect_branch(
+    _doc: &mut MapDocument,
+    _detached_root_id: &str,
+    _target_parent_id: &str,
+    _order: usize,
+) -> Result<(), OpsError> {
+    todo!("M2 TDD: implement reconnect_branch after Red-phase verification")
+}
+
+pub fn add_cross_link(
+    _doc: &mut MapDocument,
+    _source_id: &str,
+    _target_id: &str,
+    _label: Option<String>,
+) -> Result<String, OpsError> {
+    todo!("M2 TDD: implement add_cross_link after Red-phase verification")
+}
+
+pub fn edit_cross_link_label(
+    _doc: &mut MapDocument,
+    _edge_id: &str,
+    _label: Option<String>,
+) -> Result<(), OpsError> {
+    todo!("M2 TDD: implement edit_cross_link_label after Red-phase verification")
+}
+
+pub fn delete_cross_link(_doc: &mut MapDocument, _edge_id: &str) -> Result<(), OpsError> {
+    todo!("M2 TDD: implement delete_cross_link after Red-phase verification")
+}
+
+pub fn copy_branch(_doc: &MapDocument, _node_id: &str) -> Result<ClipboardBranch, OpsError> {
+    todo!("M2 TDD: implement copy_branch after Red-phase verification")
+}
+
+pub fn cut_branch(_doc: &mut MapDocument, _node_id: &str) -> Result<ClipboardBranch, OpsError> {
+    todo!("M2 TDD: implement cut_branch after Red-phase verification")
+}
+
+pub fn paste_branch(
+    _doc: &mut MapDocument,
+    _clipboard: &ClipboardBranch,
+    _target_parent_id: &str,
+    _order: Option<usize>,
+) -> Result<String, OpsError> {
+    todo!("M2 TDD: implement paste_branch after Red-phase verification")
+}
+
+pub fn duplicate_branch(_doc: &mut MapDocument, _node_id: &str) -> Result<String, OpsError> {
+    todo!("M2 TDD: implement duplicate_branch after Red-phase verification")
+}
+
+pub fn delete_selected_subtrees(
+    _doc: &mut MapDocument,
+    _node_ids: &[&str],
+) -> Result<usize, OpsError> {
+    todo!("M2 TDD: implement delete_selected_subtrees after Red-phase verification")
+}
+
+pub fn disconnect_selected_branches(
+    _doc: &mut MapDocument,
+    _node_ids: &[&str],
+) -> Result<(), OpsError> {
+    todo!("M2 TDD: implement disconnect_selected_branches after Red-phase verification")
+}
+
+pub fn move_selected_branches(
+    _doc: &mut MapDocument,
+    _node_ids: &[&str],
+    _target_parent_id: &str,
+) -> Result<(), OpsError> {
+    todo!("M2 TDD: implement move_selected_branches after Red-phase verification")
 }
