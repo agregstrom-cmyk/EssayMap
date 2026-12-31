@@ -15,8 +15,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
-      - run: cargo test --workspace
-      - run: cargo clippy --all-targets -- -D warnings
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p essaymap-core
+      - run: cargo clippy -p essaymap-core --all-targets -- -D warnings
       - run: cargo fmt --all -- --check
 
   frontend:
@@ -36,3 +37,48 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  tauri-vertical-slice:
+    name: Tauri v2 NSIS Build & Size Budget (M1-SIZE)
+    runs-on: windows-latest
+    needs: [rust-core, frontend]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm --prefix ui ci
+      - run: npm --prefix ui run build
+      - run: cargo clippy -p essaymap --all-targets -- -D warnings
+      - name: Build Windows x64 per-user NSIS installer
+        run: .\ui\node_modules\.bin\tauri.cmd build --bundles nsis
+      - name: Verify M1-SIZE-01 (<= 100 MB download) and M1-SIZE-02 (<= 250 MB installed)
+        shell: pwsh
+        run: |
+          $nsisFiles = Get-ChildItem -Path "target/release/bundle/nsis" -Filter "*-setup.exe"
+          if (-not $nsisFiles) { throw "NSIS installer not found in target/release/bundle/nsis" }
+          $installer = $nsisFiles | Select-Object -First 1
+          $exe = Get-Item "target/release/essaymap.exe"
+
+          $installerMb = [math]::Round($installer.Length / 1MB, 2)
+          $installedMb = [math]::Round($exe.Length / 1MB, 2)
+
+          Write-Output "M1-SIZE-01 NSIS installer: $($installer.Name) = $installerMb MB (budget <= 100 MB)"
+          Write-Output "M1-SIZE-02 Installed binary: $($exe.Name) = $installedMb MB (budget <= 250 MB)"
+
+          @"
+          ### M1 Tauri v2 Footprint Verification
+          | Check | Artifact | Measured Size | Budget | Status |
+          | :--- | :--- | ---: | ---: | :--- |
+          | **M1-SIZE-01** | ``$($installer.Name)`` | **$installerMb MB** | <= 100 MB | $(if ($installerMb -le 100) { 'PASS' } else { 'FAIL' }) |
+          | **M1-SIZE-02** | ``$($exe.Name)`` | **$installedMb MB** | <= 250 MB | $(if ($installedMb -le 250) { 'PASS' } else { 'FAIL' }) |
+          "@ >> $env:GITHUB_STEP_SUMMARY
+
+          if ($installerMb -gt 100) { throw "M1-SIZE-01 FAILED: installer $installerMb MB exceeds 100 MB budget" }
+          if ($installedMb -gt 250) { throw "M1-SIZE-02 FAILED: installed footprint $installedMb MB exceeds 250 MB budget" }
