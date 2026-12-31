@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Offline-only default capability for the EssayMap main window.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default"
+  ]
+}

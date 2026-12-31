@@ -1,6 +1,8 @@
 {
   "ribbon": {
     "appTitle": "EssayMap",
+    "defaultEssayTitle": "Untitled essay",
+    "defaultNodeText": "New idea",
     "tabFile": "File",
     "tabHome": "Home",
     "tabInsert": "Insert",
@@ -26,6 +28,7 @@
   "inspector": {
     "panelTitle": "Node inspector",
     "nodeText": "Node text",
+    "selectedTitle": "Selected title",
     "notes": "Notes",
     "style": "Text and colour",
     "tags": "Tags",

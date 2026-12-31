@@ -1,4 +1,11 @@
-// Typed IPC client contract (M1 TDD stub).
+import { invoke } from "@tauri-apps/api/core";
+
+export interface ExportDocxPayload {
+  title: string;
+  documentJson: string;
+  applyMapFont: boolean;
+  level4Mode: "multilevelList" | "headings";
+}
 
 export interface ExportDocxResult {
   success: boolean;
@@ -7,16 +14,27 @@ export interface ExportDocxResult {
 }
 
 export interface EssayMapIpc {
-  exportDocx: (payload: {
-    title: string;
-    documentJson: string;
-    applyMapFont: boolean;
-    level4Mode: "multilevelList" | "headings";
-  }) => Promise<ExportDocxResult>;
+  exportDocx: (payload: ExportDocxPayload) => Promise<ExportDocxResult>;
+}
+
+function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
 export const defaultIpc: EssayMapIpc = {
-  async exportDocx() {
-    throw new Error("M1 TDD: implement defaultIpc.exportDocx after Red-phase verification");
+  async exportDocx(payload: ExportDocxPayload): Promise<ExportDocxResult> {
+    if (isTauriRuntime()) {
+      return invoke<ExportDocxResult>("export_docx_default", {
+        title: payload.title,
+        documentJson: payload.documentJson,
+        applyMapFont: payload.applyMapFont,
+        level4Mode: payload.level4Mode,
+      });
+    }
+
+    return {
+      success: true,
+      message: `Prepared Word export for "${payload.title}" (browser preview mode).`,
+    };
   },
 };
