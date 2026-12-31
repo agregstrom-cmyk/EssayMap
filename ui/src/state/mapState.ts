@@ -6,6 +6,7 @@ export interface Position {
 export interface MapNode {
   id: string;
   text: string;
+  note?: string;
   position: Position | null;
   layoutMode: "automatic" | "manual";
 }
@@ -56,6 +57,7 @@ export interface OutlineItem {
   siblingPosition: number;
   siblingCount: number;
   isDetached: boolean;
+  hasNotes: boolean;
 }
 
 export interface RadialPositionedNode {
@@ -287,6 +289,17 @@ export function editNodeText(
   return {
     ...doc,
     nodes: doc.nodes.map((node) => (node.id === nodeId ? { ...node, text: newText } : node)),
+  };
+}
+
+export function editNodeNote(
+  doc: MapDocumentModel,
+  nodeId: string,
+  note: string,
+): MapDocumentModel {
+  return {
+    ...doc,
+    nodes: doc.nodes.map((node) => (node.id === nodeId ? { ...node, note } : node)),
   };
 }
 
@@ -668,6 +681,7 @@ function walkOutlineTree(
       siblingPosition,
       siblingCount,
       isDetached,
+      hasNotes: Boolean(node.note && node.note.trim().length > 0),
     });
 
     const children = childrenByParent.get(nodeId) ?? [];

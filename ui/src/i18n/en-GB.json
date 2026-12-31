@@ -3,6 +3,9 @@
     "appTitle": "EssayMap",
     "defaultEssayTitle": "Untitled essay",
     "defaultNodeText": "New idea",
+    "sectionsLabel": "Ribbon sections",
+    "moreCommands": "More commands",
+    "toggleInspector": "Toggle node inspector",
     "tabFile": "File",
     "tabHome": "Home",
     "tabInsert": "Insert",
@@ -68,6 +71,8 @@
     "crossLinkLabel": "Cross-link label",
     "reapplyLayoutTitle": "Organise layout",
     "reapplyLayoutConfirm": "Reset all manually positioned nodes back to the automatic radial layout? Your essay hierarchy and sibling order will not change.",
+    "unsavedChangesTitle": "Unsaved changes",
+    "unsavedChangesConfirm": "This map has unsaved changes. Close the tab and discard unsaved changes?",
     "confirm": "Confirm",
     "cancel": "Cancel",
     "close": "Close",
@@ -78,8 +83,13 @@
     "deleteThresholdLabel": "Confirm branch deletion at descendant count",
     "libraryFolderLabel": "Default map library folder",
     "customiseShortcuts": "Customise keyboard shortcuts",
+    "shortcutFor": "Shortcut for {{action}}",
     "themeLabel": "Colour theme",
-    "fontLabel": "Content font"
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeHighContrast": "High contrast",
+    "fontLabel": "Content font",
+    "textSizeLabel": "Text size"
   },
   "errors": {
     "invalidDocument": "This file is not a valid EssayMap document.",

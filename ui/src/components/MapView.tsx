@@ -118,10 +118,13 @@ export function MapView({
   };
 
   const handleNodeKeyDown = (event: KeyboardEvent<HTMLButtonElement>, nodeId: string) => {
-    if (event.key === "Tab") {
+    if (event.ctrlKey || event.metaKey) {
+      return;
+    }
+    if (event.key === "Tab" && !event.altKey) {
       event.preventDefault();
       onAddChild(nodeId);
-    } else if (event.key === "Enter") {
+    } else if (event.key === "Enter" && !event.altKey) {
       event.preventDefault();
       onAddSibling(nodeId);
     } else if (event.key === "F2") {
