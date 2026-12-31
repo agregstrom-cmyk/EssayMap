@@ -7,6 +7,8 @@ import {
   addChildNode,
   addCrossLink,
   addSiblingNode,
+  computeFitViewport,
+  computeRadialLayout,
   copyBranch,
   createInitialEssayMap,
   deleteCrossLink,
@@ -16,13 +18,18 @@ import {
   descendantCount,
   disconnectBranch,
   editNodeText,
+  moveNodeSubtree,
   pasteBranch,
   promoteNode,
+  reapplyAutomaticLayout,
   reconnectBranch,
   reorderSibling,
+  resolveManualCollisions,
+  setNodeCollapsed,
   type ClipboardBranchModel,
   type CrossLinkEdge,
   type MapDocumentModel,
+  type Position,
 } from "./state/mapState";
 
 export interface AppProps {
@@ -30,6 +37,9 @@ export interface AppProps {
 }
 
 const MAX_UNDO_STEPS = 200;
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 5.0;
+const ZOOM_STEP = 0.1;
 
 interface HistoryState {
   past: MapDocumentModel[];
@@ -45,6 +55,10 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 }
 
+function clampZoom(value: number): number {
+  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(value * 100) / 100));
+}
+
 export function App({ ipc = defaultIpc }: AppProps = {}) {
   const [history, setHistory] = useState<HistoryState>(() => ({
     past: [],
@@ -54,6 +68,9 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
   const doc = history.present;
 
   const [viewMode, setViewMode] = useState<"map" | "outline">("map");
+  const [zoom, setZoom] = useState<number>(1.0);
+  const [viewport, setViewport] = useState<Position>({ x: 0, y: 0 });
+
   const [selectedNodeId, setSelectedNodeId] = useState<string>("n_root");
   const [selectedNodeIds, setSelectedNodeIds] = useState<Set<string>>(() => new Set(["n_root"]));
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
@@ -76,6 +93,10 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
   const [crossLinkDialogOpen, setCrossLinkDialogOpen] = useState<boolean>(false);
   const [crossLinkTargetId, setCrossLinkTargetId] = useState<string>("");
   const [crossLinkLabel, setCrossLinkLabel] = useState<string>("");
+
+  // Reapply automatic layout confirmation modal (§7.5).
+  const [reapplyDialogOpen, setReapplyDialogOpen] = useState<boolean>(false);
+
   const [focusRestoreTick, setFocusRestoreTick] = useState<number>(0);
 
   const restoreWorkspaceFocus = useCallback(() => {
@@ -98,6 +119,13 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
         future: [],
       };
     });
+  }, []);
+
+  const updateViewOnly = useCallback((updater: (curr: MapDocumentModel) => MapDocumentModel) => {
+    setHistory((prev) => ({
+      ...prev,
+      present: updater(prev.present),
+    }));
   }, []);
 
   const handleUndo = useCallback(() => {
@@ -152,14 +180,42 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
     setViewMode((prev) => (prev === "map" ? "outline" : "map"));
   }, []);
 
+  const handleZoomIn = useCallback(() => {
+    setZoom((z) => clampZoom(z + ZOOM_STEP));
+  }, []);
+
+  const handleZoomOut = useCallback(() => {
+    setZoom((z) => clampZoom(z - ZOOM_STEP));
+  }, []);
+
+  const handleFitMap = useCallback(() => {
+    const layout = computeRadialLayout(doc, true);
+    const fit = computeFitViewport(layout, 960, 600, 32);
+    setZoom(fit.zoom);
+    setViewport(fit.viewport);
+  }, [doc]);
+
+  const handleCentreMap = useCallback(() => {
+    setViewport({ x: 0, y: 0 });
+  }, []);
+
+  const handleFocusSelected = useCallback(() => {
+    const layout = computeRadialLayout(doc, true);
+    const target = layout.find((item) => item.node.id === selectedNodeId);
+    if (target) {
+      setViewport({ x: -target.x, y: -target.y });
+    }
+  }, [doc, selectedNodeId]);
+
   const handleAddChild = useCallback(
     (parentId: string) => {
-      const { doc: nextDoc, newNodeId } = addChildNode(
+      const { doc: addedDoc, newNodeId } = addChildNode(
         doc,
         parentId,
         t("ribbon.defaultNodeText"),
       );
-      commitDoc(() => nextDoc);
+      const nudgedDoc = resolveManualCollisions(addedDoc);
+      commitDoc(() => nudgedDoc);
       selectSingle(newNodeId);
     },
     [commitDoc, doc, selectSingle],
@@ -171,7 +227,8 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
       if (!result) {
         return;
       }
-      commitDoc(() => result.doc);
+      const nudgedDoc = resolveManualCollisions(result.doc);
+      commitDoc(() => nudgedDoc);
       selectSingle(result.newNodeId);
     },
     [commitDoc, doc, selectSingle],
@@ -197,7 +254,7 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
     const targetId = editingNodeId;
     const trimmed = editDraft.trim();
     if (trimmed.length > 0) {
-      commitDoc((current) => editNodeText(current, targetId, trimmed));
+      commitDoc((current) => resolveManualCollisions(editNodeText(current, targetId, trimmed)));
     }
     setEditingNodeId(null);
   }, [commitDoc, editDraft, editingNodeId]);
@@ -226,6 +283,18 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
     },
     [commitDoc],
   );
+
+  const handleMoveNodeSubtree = useCallback(
+    (nodeId: string, dx: number, dy: number) => {
+      commitDoc((current) => moveNodeSubtree(current, nodeId, dx, dy));
+    },
+    [commitDoc],
+  );
+
+  const handleToggleCollapseSelected = useCallback(() => {
+    const isCollapsed = doc.view.collapsedNodeIds.includes(selectedNodeId);
+    updateViewOnly((current) => setNodeCollapsed(current, selectedNodeId, !isCollapsed));
+  }, [doc.view.collapsedNodeIds, selectedNodeId, updateViewOnly]);
 
   const executeDeleteSubtree = useCallback(
     (nodeId: string) => {
@@ -302,7 +371,7 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
     if (!result) {
       return;
     }
-    commitDoc(() => result.doc);
+    commitDoc(() => resolveManualCollisions(result.doc));
     selectSingle(result.newNodeId);
   }, [clipboard, commitDoc, doc, selectSingle, selectedNodeId]);
 
@@ -315,6 +384,15 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
       } else if (event.ctrlKey && event.shiftKey && key === "d") {
         event.preventDefault();
         handleDisconnect(selectedNodeId);
+      } else if (event.ctrlKey && !event.shiftKey && (key === "=" || key === "+")) {
+        event.preventDefault();
+        handleZoomIn();
+      } else if (event.ctrlKey && !event.shiftKey && key === "-") {
+        event.preventDefault();
+        handleZoomOut();
+      } else if (event.ctrlKey && !event.shiftKey && key === "0") {
+        event.preventDefault();
+        handleFitMap();
       } else if (event.ctrlKey && !event.shiftKey && key === "z" && !isEditableTarget(event.target)) {
         event.preventDefault();
         handleUndo();
@@ -338,9 +416,12 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
     handleCopy,
     handleCut,
     handleDisconnect,
+    handleFitMap,
     handlePaste,
     handleRedo,
     handleUndo,
+    handleZoomIn,
+    handleZoomOut,
     selectedNodeId,
     toggleView,
   ]);
@@ -376,6 +457,12 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
     restoreWorkspaceFocus();
   };
 
+  const handleConfirmReapplyLayout = () => {
+    commitDoc((current) => reapplyAutomaticLayout(current));
+    setReapplyDialogOpen(false);
+    restoreWorkspaceFocus();
+  };
+
   const handleExportDocx = useCallback(async () => {
     const rootNode = doc.nodes.find((n) => n.id === doc.rootNodeId);
     const title = rootNode?.text ?? t("ribbon.defaultEssayTitle");
@@ -390,8 +477,13 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
 
   const selectedNode = doc.nodes.find((n) => n.id === selectedNodeId);
   const isSelectedDetachedRoot = doc.detachedRootIds.includes(selectedNodeId);
+  const isSelectedCollapsed = doc.view.collapsedNodeIds.includes(selectedNodeId);
+  const selectedHasChildren = doc.edges.some(
+    (e) => e.type === "child" && e.source === selectedNodeId,
+  );
   const crossLinks = doc.edges.filter((e): e is CrossLinkEdge => e.type === "cross-link");
   const candidateTargets = doc.nodes.filter((n) => n.id !== selectedNodeId);
+  const zoomPercent = Math.round(zoom * 100);
 
   return (
     <div className="essaymap-shell">
@@ -417,7 +509,36 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
               {t("ribbon.reconnectBranch")}
             </button>
           )}
-          <button type="button" onClick={handleOpenCrossLinkDialog} disabled={candidateTargets.length === 0}>
+          <button
+            type="button"
+            onClick={handleToggleCollapseSelected}
+            disabled={!selectedHasChildren && !isSelectedCollapsed}
+          >
+            {isSelectedCollapsed ? t("ribbon.expandBranch") : t("ribbon.collapseBranch")}
+          </button>
+          <button type="button" onClick={() => setReapplyDialogOpen(true)}>
+            {t("ribbon.autoLayout")}
+          </button>
+          <button type="button" onClick={handleZoomIn}>
+            {t("ribbon.zoomIn")}
+          </button>
+          <button type="button" onClick={handleZoomOut}>
+            {t("ribbon.zoomOut")}
+          </button>
+          <button type="button" onClick={handleFitMap}>
+            {t("ribbon.fitMap")}
+          </button>
+          <button type="button" onClick={handleFocusSelected}>
+            {t("ribbon.focusSelected")}
+          </button>
+          <button type="button" onClick={handleCentreMap}>
+            {t("ribbon.centreMap")}
+          </button>
+          <button
+            type="button"
+            onClick={handleOpenCrossLinkDialog}
+            disabled={candidateTargets.length === 0}
+          >
             {t("inspector.addCrossLink")}
           </button>
           <button type="button" onClick={handleUndo} disabled={history.past.length === 0}>
@@ -447,6 +568,8 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
           {viewMode === "map" ? (
             <MapView
               doc={doc}
+              zoom={zoom}
+              viewport={viewport}
               selectedNodeId={selectedNodeId}
               selectedNodeIds={selectedNodeIds}
               editingNodeId={editingNodeId}
@@ -462,6 +585,7 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
               onReorderSibling={handleReorderSibling}
               onRequestDeleteSubtree={handleRequestDeleteSubtree}
               onDeleteNodeOnly={handleDeleteNodeOnly}
+              onMoveNodeSubtree={handleMoveNodeSubtree}
             />
           ) : (
             <OutlineView
@@ -533,6 +657,7 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
           {statusMessage}
         </span>
         <span>{t("statusBar.nodeCount", { count: doc.nodes.length })}</span>
+        <span>{t("statusBar.zoomLevel", { percent: zoomPercent })}</span>
         <span>{viewMode === "map" ? t("statusBar.viewMap") : t("statusBar.viewOutline")}</span>
       </footer>
 
@@ -649,6 +774,34 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
                 {t("dialogs.cancel")}
               </button>
               <button type="button" onClick={handleConfirmCrossLink}>
+                {t("dialogs.confirm")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {reapplyDialogOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reapply-layout-dialog-title"
+          className="modal-backdrop"
+        >
+          <div className="modal-card">
+            <h2 id="reapply-layout-dialog-title">{t("dialogs.reapplyLayoutTitle")}</h2>
+            <p>{t("dialogs.reapplyLayoutConfirm")}</p>
+            <div className="modal-actions">
+              <button
+                type="button"
+                onClick={() => {
+                  setReapplyDialogOpen(false);
+                  restoreWorkspaceFocus();
+                }}
+              >
+                {t("dialogs.cancel")}
+              </button>
+              <button type="button" onClick={handleConfirmReapplyLayout}>
                 {t("dialogs.confirm")}
               </button>
             </div>

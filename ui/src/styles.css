@@ -78,6 +78,22 @@ body {
   height: 600px;
 }
 
+.map-viewport-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.collapsed-badge {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-colour);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
 .map-edges-svg {
   position: absolute;
   inset: 0;

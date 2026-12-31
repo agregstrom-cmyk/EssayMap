@@ -3,6 +3,7 @@
 use std::collections::VecDeque;
 
 use crate::invariants::validate_invariants;
+use crate::layout::{LayoutConfig, move_node_position, reapply_automatic_layout};
 use crate::model::MapDocument;
 use crate::ops::{
     ClipboardBranch, OpsError, add_child, add_cross_link, add_parent, add_sibling,
@@ -80,6 +81,12 @@ pub enum EditCommand {
     DuplicateBranch {
         node_id: String,
     },
+    MoveNodePosition {
+        node_id: String,
+        dx: f64,
+        dy: f64,
+    },
+    ReapplyAutomaticLayout,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -198,6 +205,14 @@ impl DocumentSession {
             )?),
             EditCommand::DuplicateBranch { node_id } => {
                 CommandResult::NodeId(duplicate_branch(&mut working, &node_id)?)
+            }
+            EditCommand::MoveNodePosition { node_id, dx, dy } => {
+                move_node_position(&mut working, &node_id, dx, dy, &LayoutConfig::default())?;
+                CommandResult::None
+            }
+            EditCommand::ReapplyAutomaticLayout => {
+                reapply_automatic_layout(&mut working);
+                CommandResult::None
             }
         };
 

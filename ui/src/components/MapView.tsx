@@ -1,4 +1,10 @@
-import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { t } from "../i18n";
 import {
   computeRadialLayout,
@@ -6,10 +12,13 @@ import {
   type ChildEdge,
   type CrossLinkEdge,
   type MapDocumentModel,
+  type Position,
 } from "../state/mapState";
 
 export interface MapViewProps {
   doc: MapDocumentModel;
+  zoom: number;
+  viewport: Position;
   selectedNodeId: string;
   selectedNodeIds: Set<string>;
   editingNodeId: string | null;
@@ -25,10 +34,13 @@ export interface MapViewProps {
   onReorderSibling: (nodeId: string, delta: -1 | 1) => void;
   onRequestDeleteSubtree: (nodeId: string) => void;
   onDeleteNodeOnly: (nodeId: string) => void;
+  onMoveNodeSubtree: (nodeId: string, dx: number, dy: number) => void;
 }
 
 export function MapView({
   doc,
+  zoom,
+  viewport,
   selectedNodeId,
   selectedNodeIds,
   editingNodeId,
@@ -44,12 +56,14 @@ export function MapView({
   onReorderSibling,
   onRequestDeleteSubtree,
   onDeleteNodeOnly,
+  onMoveNodeSubtree,
 }: MapViewProps) {
-  const positioned = computeRadialLayout(doc);
+  const positioned = computeRadialLayout(doc, true);
   const posById = new Map(positioned.map((p) => [p.node.id, p]));
   const detachedIds = getDetachedNodeIds(doc);
   const nodeButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const editInputRef = useRef<HTMLInputElement | null>(null);
+  const dragSuppressClickRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (editingNodeId) {
@@ -59,7 +73,47 @@ export function MapView({
     }
   }, [editingNodeId, selectedNodeId, focusRestoreTick]);
 
+  const handleNodePointerDown = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+    nodeId: string,
+  ) => {
+    if (event.button !== 0 || editingNodeId) {
+      return;
+    }
+    const startX = event.clientX;
+    const startY = event.clientY;
+    let lastX = startX;
+    let lastY = startY;
+    let dragged = false;
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      lastX = moveEvent.clientX;
+      lastY = moveEvent.clientY;
+      if (Math.hypot(lastX - startX, lastY - startY) >= 4) {
+        dragged = true;
+      }
+    };
+
+    const onPointerUp = (upEvent: PointerEvent) => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      const totalDx = (upEvent.clientX - startX) / zoom;
+      const totalDy = (upEvent.clientY - startY) / zoom;
+      if (dragged && (Math.abs(totalDx) >= 1 || Math.abs(totalDy) >= 1)) {
+        dragSuppressClickRef.current = true;
+        onMoveNodeSubtree(nodeId, totalDx, totalDy);
+      }
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+  };
+
   const handleNodeClick = (event: MouseEvent<HTMLButtonElement>, nodeId: string) => {
+    if (dragSuppressClickRef.current) {
+      dragSuppressClickRef.current = false;
+      return;
+    }
     onSelectNode(nodeId, event.ctrlKey || event.metaKey || event.shiftKey);
   };
 
@@ -110,97 +164,112 @@ export function MapView({
       role="region"
       aria-label={t("statusBar.viewMap")}
     >
-      <svg className="map-edges-svg" aria-hidden="true" viewBox="0 0 960 600">
-        {childEdges.map((edge) => {
-          const from = posById.get(edge.source);
-          const to = posById.get(edge.target);
-          if (!from || !to) {
-            return null;
-          }
-          const isDetachedEdge = detachedIds.has(edge.source) || detachedIds.has(edge.target);
-          return (
-            <line
-              key={edge.id}
-              x1={originX + from.x}
-              y1={originY + from.y}
-              x2={originX + to.x}
-              y2={originY + to.y}
-              className={`map-edge-line${isDetachedEdge ? " is-detached" : ""}`}
-            />
-          );
-        })}
+      <div
+        className="map-viewport-stage"
+        style={{
+          transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${zoom})`,
+          transformOrigin: "center center",
+        }}
+      >
+        <svg className="map-edges-svg" aria-hidden="true" viewBox="0 0 960 600">
+          {childEdges.map((edge) => {
+            const from = posById.get(edge.source);
+            const to = posById.get(edge.target);
+            if (!from || !to) {
+              return null;
+            }
+            const isDetachedEdge = detachedIds.has(edge.source) || detachedIds.has(edge.target);
+            return (
+              <line
+                key={edge.id}
+                x1={originX + from.x}
+                y1={originY + from.y}
+                x2={originX + to.x}
+                y2={originY + to.y}
+                className={`map-edge-line${isDetachedEdge ? " is-detached" : ""}`}
+              />
+            );
+          })}
 
-        {crossLinks.map((edge) => {
-          const from = posById.get(edge.source);
-          const to = posById.get(edge.target);
-          if (!from || !to) {
-            return null;
-          }
-          const x1 = originX + from.x;
-          const y1 = originY + from.y;
-          const x2 = originX + to.x;
-          const y2 = originY + to.y;
-          return (
-            <g key={edge.id} className="map-cross-link">
-              <line x1={x1} y1={y1} x2={x2} y2={y2} className="map-cross-link-line" />
-            </g>
-          );
-        })}
-      </svg>
-
-      <div className="map-nodes-layer">
-        {positioned.map(({ node, x, y, side, isDetached }) => {
-          const isSelected = selectedNodeIds.has(node.id);
-          const isEditing = node.id === editingNodeId;
-          return (
-            <div
-              key={node.id}
-              className={`map-node-wrapper map-node-${side}`}
-              style={{
-                left: `${originX + x}px`,
-                top: `${originY + y}px`,
-              }}
-            >
-              {isEditing ? (
-                <input
-                  ref={editInputRef}
-                  type="text"
-                  aria-label={t("inspector.nodeText")}
-                  value={editDraft}
-                  onChange={(e) => onEditDraftChange(e.target.value)}
-                  onKeyDown={handleEditKeyDown}
-                  onBlur={onCommitEdit}
-                  className="map-node-input"
+          {crossLinks.map((edge) => {
+            const from = posById.get(edge.source);
+            const to = posById.get(edge.target);
+            if (!from || !to) {
+              return null;
+            }
+            return (
+              <g key={edge.id} className="map-cross-link">
+                <line
+                  x1={originX + from.x}
+                  y1={originY + from.y}
+                  x2={originX + to.x}
+                  y2={originY + to.y}
+                  className="map-cross-link-line"
                 />
-              ) : (
-                <button
-                  ref={(el) => {
-                    if (el) {
-                      nodeButtonRefs.current.set(node.id, el);
-                    } else {
-                      nodeButtonRefs.current.delete(node.id);
-                    }
-                  }}
-                  type="button"
-                  data-node-id={node.id}
-                  data-detached={isDetached ? "true" : undefined}
-                  aria-pressed={isSelected}
-                  className={`map-node-button${isSelected ? " is-selected" : ""}${
-                    isDetached ? " is-detached" : ""
-                  }`}
-                  onClick={(e) => handleNodeClick(e, node.id)}
-                  onDoubleClick={() => onStartEdit(node.id)}
-                  onKeyDown={(e) => handleNodeKeyDown(e, node.id)}
-                >
-                  <span>{node.text}</span>
-                  {isDetached && (
-                    <span className="detached-badge"> ({t("a11y.detachedState")})</span>
-                  )}
-                </button>
-              )}
-            </div>
-          );
-        })}
+              </g>
+            );
+          })}
+        </svg>
+
+        <div className="map-nodes-layer">
+          {positioned.map(({ node, x, y, side, isDetached, hiddenDescendantCount }) => {
+            const isSelected = selectedNodeIds.has(node.id);
+            const isEditing = node.id === editingNodeId;
+            return (
+              <div
+                key={node.id}
+                className={`map-node-wrapper map-node-${side}`}
+                style={{
+                  left: `${originX + x}px`,
+                  top: `${originY + y}px`,
+                }}
+              >
+                {isEditing ? (
+                  <input
+                    ref={editInputRef}
+                    type="text"
+                    aria-label={t("inspector.nodeText")}
+                    value={editDraft}
+                    onChange={(e) => onEditDraftChange(e.target.value)}
+                    onKeyDown={handleEditKeyDown}
+                    onBlur={onCommitEdit}
+                    className="map-node-input"
+                  />
+                ) : (
+                  <button
+                    ref={(el) => {
+                      if (el) {
+                        nodeButtonRefs.current.set(node.id, el);
+                      } else {
+                        nodeButtonRefs.current.delete(node.id);
+                      }
+                    }}
+                    type="button"
+                    data-node-id={node.id}
+                    data-layout-mode={node.layoutMode}
+                    data-detached={isDetached ? "true" : undefined}
+                    aria-pressed={isSelected}
+                    className={`map-node-button${isSelected ? " is-selected" : ""}${
+                      isDetached ? " is-detached" : ""
+                    }`}
+                    onPointerDown={(e) => handleNodePointerDown(e, node.id)}
+                    onClick={(e) => handleNodeClick(e, node.id)}
+                    onDoubleClick={() => onStartEdit(node.id)}
+                    onKeyDown={(e) => handleNodeKeyDown(e, node.id)}
+                  >
+                    <span>{node.text}</span>
+                    {hiddenDescendantCount > 0 && (
+                      <span className="collapsed-badge"> +{hiddenDescendantCount}</span>
+                    )}
+                    {isDetached && (
+                      <span className="detached-badge"> ({t("a11y.detachedState")})</span>
+                    )}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
