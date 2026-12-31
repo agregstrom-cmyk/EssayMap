@@ -14,10 +14,15 @@
     "addChild": "Add child",
     "addSibling": "Add sibling",
     "addParent": "Add parent",
+    "disconnectBranch": "Disconnect",
+    "reconnectBranch": "Reconnect",
+    "undo": "Undo",
+    "redo": "Redo",
     "autoLayout": "Organise layout",
     "centreMap": "Centre map",
     "toggleView": "Switch view",
-    "exportDocx": "Export to Word"
+    "exportDocx": "Export to Word",
+    "options": "Options"
   },
   "tabs": {
     "openMapsLabel": "Open maps",
@@ -33,6 +38,9 @@
     "style": "Text and colour",
     "tags": "Tags",
     "links": "Hyperlinks",
+    "crossLinks": "Cross-links",
+    "addCrossLink": "Add cross-link",
+    "deleteCrossLink": "Delete cross-link",
     "attachments": "Attachments",
     "openImage": "View attached image"
   },
@@ -46,8 +54,12 @@
     "viewOutline": "Outline View"
   },
   "dialogs": {
+    "deleteBranchTitle": "Confirm branch deletion",
     "deleteBranchConfirm_one": "Delete this branch and {{count}} descendant?",
     "deleteBranchConfirm_other": "Delete this branch and {{count}} descendants?",
+    "crossLinkTitle": "Add cross-link",
+    "targetNodeLabel": "Target node",
+    "crossLinkLabel": "Cross-link label",
     "confirm": "Confirm",
     "cancel": "Cancel",
     "close": "Close",
