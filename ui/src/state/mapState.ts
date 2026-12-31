@@ -62,8 +62,45 @@ export interface RadialPositionedNode {
   node: MapNode;
   x: number;
   y: number;
+  width: number;
+  height: number;
   side: "root" | "left" | "right" | "detached";
   isDetached: boolean;
+  hiddenDescendantCount: number;
+}
+
+export interface NodeBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+const NODE_MIN_WIDTH = 120;
+const NODE_MAX_WIDTH = 300;
+const NODE_HEIGHT = 44;
+const CHAR_WIDTH = 8;
+const HORIZONTAL_GAP = 64;
+const VERTICAL_GAP = 24;
+const DETACHED_GAP = 96;
+const COLLISION_PADDING = 8;
+
+function measureNodeBox(node: MapNode): { width: number; height: number } {
+  const width = Math.max(NODE_MIN_WIDTH, Math.min(NODE_MAX_WIDTH, node.text.length * CHAR_WIDTH + 32));
+  return { width, height: NODE_HEIGHT };
+}
+
+function boundsFromCenter(cx: number, cy: number, width: number, height: number): NodeBounds {
+  return { x: cx - width / 2, y: cy - height / 2, width, height };
+}
+
+function boundsIntersect(a: NodeBounds, b: NodeBounds, padding: number): boolean {
+  return (
+    a.x - padding < b.x + b.width &&
+    a.x + a.width + padding > b.x &&
+    a.y - padding < b.y + b.height &&
+    a.y + a.height + padding > b.y
+  );
 }
 
 let nextLocalCounter = 1;
@@ -660,9 +697,12 @@ export function projectOutline(doc: MapDocumentModel): OutlineItem[] {
 
 /**
  * Balanced radial layout relative to primary root origin (0, 0).
- * Detached branches appear on the same canvas below the main tree with dashed styling.
+ * Respects collapsed branches and detached branches with zero automatic overlaps.
  */
-export function computeRadialLayout(doc: MapDocumentModel): RadialPositionedNode[] {
+export function computeRadialLayout(
+  doc: MapDocumentModel,
+  respectCollapsed = true,
+): RadialPositionedNode[] {
   const nodesById = new Map<string, MapNode>(doc.nodes.map((n) => [n.id, n]));
   const childrenByParent = new Map<string, ChildEdge[]>();
 
@@ -677,74 +717,369 @@ export function computeRadialLayout(doc: MapDocumentModel): RadialPositionedNode
     list.sort((a, b) => a.order - b.order || a.target.localeCompare(b.target));
   }
 
-  const positioned: RadialPositionedNode[] = [];
-  const root = nodesById.get(doc.rootNodeId);
-  if (!root) {
-    return positioned;
+  const collapsedSet = new Set(respectCollapsed ? doc.view.collapsedNodeIds : []);
+  const sizeById = new Map<string, { width: number; height: number }>();
+  for (const node of doc.nodes) {
+    sizeById.set(node.id, measureNodeBox(node));
   }
 
-  positioned.push({
-    node: root,
-    x: root.position?.x ?? 0,
-    y: root.position?.y ?? 0,
-    side: "root",
-    isDetached: false,
-  });
-
-  const level1 = childrenByParent.get(root.id) ?? [];
-  const rightBranches: ChildEdge[] = [];
-  const leftBranches: ChildEdge[] = [];
-  level1.forEach((edge, idx) => {
-    if (idx % 2 === 0) {
-      rightBranches.push(edge);
-    } else {
-      leftBranches.push(edge);
+  const heightMemo = new Map<string, number>();
+  const computeSubtreeHeight = (nodeId: string, seen = new Set<string>()): number => {
+    const cached = heightMemo.get(nodeId);
+    if (cached !== undefined) {
+      return cached;
     }
-  });
+    const ownH = sizeById.get(nodeId)?.height ?? NODE_HEIGHT;
+    if (collapsedSet.has(nodeId) || seen.has(nodeId)) {
+      heightMemo.set(nodeId, ownH);
+      return ownH;
+    }
+    seen.add(nodeId);
+    const kids = childrenByParent.get(nodeId) ?? [];
+    let total = ownH;
+    if (kids.length > 0) {
+      let sum = 0;
+      for (const edge of kids) {
+        sum += computeSubtreeHeight(edge.target, seen);
+      }
+      sum += VERTICAL_GAP * (kids.length - 1);
+      total = Math.max(ownH, sum);
+    }
+    seen.delete(nodeId);
+    heightMemo.set(nodeId, total);
+    return total;
+  };
 
-  const HORIZONTAL_STEP = 220;
-  const VERTICAL_STEP = 68;
+  const positioned: RadialPositionedNode[] = [];
+  const placed = new Set<string>();
 
-  const placeSubtree = (
+  const placeBranch = (
     nodeId: string,
-    depth: number,
+    parentOuterX: number | null,
+    bandTop: number,
     side: "left" | "right" | "detached",
-    yCursor: { value: number },
     isDetached: boolean,
-    xOrigin = 0,
   ) => {
+    if (placed.has(nodeId)) {
+      return;
+    }
     const node = nodesById.get(nodeId);
     if (!node) {
       return;
     }
-    const direction = side === "left" ? -1 : 1;
-    const x = node.position?.x ?? xOrigin + direction * depth * HORIZONTAL_STEP;
-    const y = node.position?.y ?? yCursor.value;
-    yCursor.value += VERTICAL_STEP;
+    placed.add(nodeId);
 
-    positioned.push({ node, x, y, side, isDetached });
+    const { width, height } = sizeById.get(nodeId) ?? { width: NODE_MIN_WIDTH, height: NODE_HEIGHT };
+    const bandH = heightMemo.get(nodeId) ?? height;
+    const dir = side === "left" ? -1 : 1;
 
-    const children = childrenByParent.get(nodeId) ?? [];
-    for (const child of children) {
-      placeSubtree(child.target, depth + 1, side, yCursor, isDetached, xOrigin);
+    const autoX =
+      parentOuterX === null ? 0 : parentOuterX + dir * (HORIZONTAL_GAP + width / 2);
+    const autoY = bandTop + bandH / 2;
+
+    const isManual = node.layoutMode === "manual" && node.position !== null;
+    const x = isManual && node.position ? node.position.x : autoX;
+    const y = isManual && node.position ? node.position.y : autoY;
+
+    const isCollapsed = collapsedSet.has(nodeId);
+    const hiddenDescendantCount = isCollapsed ? descendantCount(doc, nodeId) : 0;
+
+    positioned.push({
+      node,
+      x,
+      y,
+      width,
+      height,
+      side,
+      isDetached,
+      hiddenDescendantCount,
+    });
+
+    if (isCollapsed) {
+      return;
+    }
+
+    const kids = childrenByParent.get(nodeId) ?? [];
+    if (kids.length === 0) {
+      return;
+    }
+
+    let kidsTotalH = 0;
+    for (const edge of kids) {
+      kidsTotalH += heightMemo.get(edge.target) ?? NODE_HEIGHT;
+    }
+    kidsTotalH += VERTICAL_GAP * (kids.length - 1);
+
+    let cursorY = y - kidsTotalH / 2;
+    const myOuterX = x + dir * (width / 2);
+    for (const edge of kids) {
+      const ch = heightMemo.get(edge.target) ?? NODE_HEIGHT;
+      placeBranch(edge.target, myOuterX, cursorY, side, isDetached);
+      cursorY += ch + VERTICAL_GAP;
     }
   };
 
-  const rightCursor = { value: -((rightBranches.length - 1) * VERTICAL_STEP) / 2 };
-  for (const edge of rightBranches) {
-    placeSubtree(edge.target, 1, "right", rightCursor, false);
+  const root = nodesById.get(doc.rootNodeId);
+  if (root) {
+    const { width: rootW, height: rootH } = sizeById.get(root.id) ?? {
+      width: NODE_MIN_WIDTH,
+      height: NODE_HEIGHT,
+    };
+    const isManualRoot = root.layoutMode === "manual" && root.position !== null;
+    const rootX = isManualRoot && root.position ? root.position.x : 0;
+    const rootY = isManualRoot && root.position ? root.position.y : 0;
+    const rootCollapsed = collapsedSet.has(root.id);
+
+    placed.add(root.id);
+    positioned.push({
+      node: root,
+      x: rootX,
+      y: rootY,
+      width: rootW,
+      height: rootH,
+      side: "root",
+      isDetached: false,
+      hiddenDescendantCount: rootCollapsed ? descendantCount(doc, root.id) : 0,
+    });
+
+    if (!rootCollapsed) {
+      const level1 = childrenByParent.get(root.id) ?? [];
+      for (const edge of level1) {
+        computeSubtreeHeight(edge.target);
+      }
+
+      const rightBranches: ChildEdge[] = [];
+      const leftBranches: ChildEdge[] = [];
+      let rightH = 0;
+      let leftH = 0;
+
+      for (const edge of level1) {
+        const ch = heightMemo.get(edge.target) ?? NODE_HEIGHT;
+        if (rightH <= leftH) {
+          if (rightBranches.length > 0) {
+            rightH += VERTICAL_GAP;
+          }
+          rightH += ch;
+          rightBranches.push(edge);
+        } else {
+          if (leftBranches.length > 0) {
+            leftH += VERTICAL_GAP;
+          }
+          leftH += ch;
+          leftBranches.push(edge);
+        }
+      }
+
+      let rCursor = rootY - rightH / 2;
+      for (const edge of rightBranches) {
+        const bh = heightMemo.get(edge.target) ?? NODE_HEIGHT;
+        placeBranch(edge.target, rootX + rootW / 2, rCursor, "right", false);
+        rCursor += bh + VERTICAL_GAP;
+      }
+
+      let lCursor = rootY - leftH / 2;
+      for (const edge of leftBranches) {
+        const bh = heightMemo.get(edge.target) ?? NODE_HEIGHT;
+        placeBranch(edge.target, rootX - rootW / 2, lCursor, "left", false);
+        lCursor += bh + VERTICAL_GAP;
+      }
+    }
   }
 
-  const leftCursor = { value: -((leftBranches.length - 1) * VERTICAL_STEP) / 2 };
-  for (const edge of leftBranches) {
-    placeSubtree(edge.target, 1, "left", leftCursor, false);
-  }
-
-  // Place detached branches on the same canvas below the primary tree.
-  const detachedCursor = { value: 180 };
-  for (const detRoot of doc.detachedRootIds) {
-    placeSubtree(detRoot, 0, "detached", detachedCursor, true, -240);
+  if (doc.detachedRootIds.length > 0) {
+    for (const detRoot of doc.detachedRootIds) {
+      computeSubtreeHeight(detRoot);
+    }
+    const mainBottom = positioned.reduce((maxY, item) => Math.max(maxY, item.y + item.height / 2), 0);
+    let detCursorY = mainBottom + DETACHED_GAP;
+    for (const detRoot of doc.detachedRootIds) {
+      const dh = heightMemo.get(detRoot) ?? NODE_HEIGHT;
+      placeBranch(detRoot, null, detCursorY, "detached", true);
+      detCursorY += dh + VERTICAL_GAP * 2;
+    }
   }
 
   return positioned;
+}
+
+export function moveNodeSubtree(
+  doc: MapDocumentModel,
+  nodeId: string,
+  dx: number,
+  dy: number,
+): MapDocumentModel {
+  const fullLayout = computeRadialLayout(doc, false);
+  const posById = new Map<string, Position>(fullLayout.map((p) => [p.node.id, { x: p.x, y: p.y }]));
+  const subtree = collectSubtreeIds(doc, nodeId);
+
+  return {
+    ...doc,
+    nodes: doc.nodes.map((node) => {
+      if (!subtree.has(node.id)) {
+        return node;
+      }
+      const cur = posById.get(node.id) ?? { x: 0, y: 0 };
+      return {
+        ...node,
+        layoutMode: "manual",
+        position: { x: cur.x + dx, y: cur.y + dy },
+      };
+    }),
+  };
+}
+
+export function resolveManualCollisions(doc: MapDocumentModel): MapDocumentModel {
+  const manualSet = new Set(
+    doc.nodes
+      .filter((n) => n.layoutMode === "manual" && n.position !== null)
+      .map((n) => n.id),
+  );
+  if (manualSet.size === 0) {
+    return doc;
+  }
+
+  const parentMap = new Map<string, string>();
+  for (const edge of doc.edges) {
+    if (edge.type === "child") {
+      parentMap.set(edge.target, edge.source);
+    }
+  }
+
+  const manualRoots = doc.nodes
+    .filter((n) => {
+      if (!manualSet.has(n.id)) {
+        return false;
+      }
+      let cursor = parentMap.get(n.id);
+      const seen = new Set<string>();
+      while (cursor && !seen.has(cursor)) {
+        seen.add(cursor);
+        if (manualSet.has(cursor)) {
+          return false;
+        }
+        cursor = parentMap.get(cursor);
+      }
+      return true;
+    })
+    .map((n) => n.id);
+
+  let working = doc;
+  const subtrees = new Map<string, Set<string>>(
+    manualRoots.map((root) => [root, collectSubtreeIds(working, root)]),
+  );
+
+  for (let iter = 0; iter < 32; iter += 1) {
+    const layout = computeRadialLayout(working, true);
+    let moved = false;
+
+    for (const mRoot of manualRoots) {
+      const sub = subtrees.get(mRoot)!;
+      let delta: { dx: number; dy: number } | null = null;
+
+      outer: for (const a of layout) {
+        if (!sub.has(a.node.id)) {
+          continue;
+        }
+        const aBox = boundsFromCenter(a.x, a.y, a.width, a.height);
+        for (const b of layout) {
+          if (sub.has(b.node.id)) {
+            continue;
+          }
+          const bBox = boundsFromCenter(b.x, b.y, b.width, b.height);
+          if (boundsIntersect(aBox, bBox, COLLISION_PADDING)) {
+            const pad = COLLISION_PADDING + 2;
+            const candidates = [
+              { dx: 0, dy: bBox.y + bBox.height + pad - aBox.y },
+              { dx: 0, dy: -(aBox.y + aBox.height + pad - bBox.y) },
+              { dx: bBox.x + bBox.width + pad - aBox.x, dy: 0 },
+              { dx: -(aBox.x + aBox.width + pad - bBox.x), dy: 0 },
+            ];
+            candidates.sort((c1, c2) => Math.abs(c1.dx) + Math.abs(c1.dy) - (Math.abs(c2.dx) + Math.abs(c2.dy)));
+            delta = candidates[0];
+            break outer;
+          }
+        }
+      }
+
+      if (delta && (Math.abs(delta.dx) > 1e-6 || Math.abs(delta.dy) > 1e-6)) {
+        working = moveNodeSubtree(working, mRoot, delta.dx, delta.dy);
+        moved = true;
+        break;
+      }
+    }
+
+    if (!moved) {
+      break;
+    }
+  }
+
+  return working;
+}
+
+export function reapplyAutomaticLayout(doc: MapDocumentModel): MapDocumentModel {
+  return {
+    ...doc,
+    nodes: doc.nodes.map((node) => ({
+      ...node,
+      position: null,
+      layoutMode: "automatic",
+    })),
+  };
+}
+
+export function setNodeCollapsed(
+  doc: MapDocumentModel,
+  nodeId: string,
+  collapsed: boolean,
+): MapDocumentModel {
+  const existing = doc.view.collapsedNodeIds;
+  const already = existing.includes(nodeId);
+  if (collapsed && already) {
+    return doc;
+  }
+  if (!collapsed && !already) {
+    return doc;
+  }
+  return {
+    ...doc,
+    view: {
+      ...doc.view,
+      collapsedNodeIds: collapsed
+        ? [...existing, nodeId]
+        : existing.filter((id) => id !== nodeId),
+    },
+  };
+}
+
+export function computeFitViewport(
+  positioned: RadialPositionedNode[],
+  viewportWidth: number,
+  viewportHeight: number,
+  padding = 32,
+): { zoom: number; viewport: Position } {
+  if (positioned.length === 0) {
+    return { zoom: 1, viewport: { x: 0, y: 0 } };
+  }
+  let minX = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const item of positioned) {
+    minX = Math.min(minX, item.x - item.width / 2);
+    maxX = Math.max(maxX, item.x + item.width / 2);
+    minY = Math.min(minY, item.y - item.height / 2);
+    maxY = Math.max(maxY, item.y + item.height / 2);
+  }
+  const contentW = Math.max(1, maxX - minX);
+  const contentH = Math.max(1, maxY - minY);
+  const availW = Math.max(1, viewportWidth - padding * 2);
+  const availH = Math.max(1, viewportHeight - padding * 2);
+  const rawZoom = Math.min(availW / contentW, availH / contentH);
+  const zoom = Math.max(0.1, Math.min(5.0, Math.round(rawZoom * 100) / 100));
+  const midX = (minX + maxX) / 2;
+  const midY = (minY + maxY) / 2;
+  return {
+    zoom,
+    viewport: { x: -midX, y: -midY },
+  };
 }

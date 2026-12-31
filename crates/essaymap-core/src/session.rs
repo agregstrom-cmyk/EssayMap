@@ -3,6 +3,7 @@
 use std::collections::VecDeque;
 
 use crate::invariants::validate_invariants;
+use crate::layout::{LayoutConfig, move_node_position, reapply_automatic_layout};
 use crate::model::MapDocument;
 use crate::ops::{
     ClipboardBranch, OpsError, add_child, add_cross_link, add_parent, add_sibling,
@@ -205,11 +206,13 @@ impl DocumentSession {
             EditCommand::DuplicateBranch { node_id } => {
                 CommandResult::NodeId(duplicate_branch(&mut working, &node_id)?)
             }
-            EditCommand::MoveNodePosition { .. } => {
-                todo!("M3 TDD: wire MoveNodePosition after Red-phase verification")
+            EditCommand::MoveNodePosition { node_id, dx, dy } => {
+                move_node_position(&mut working, &node_id, dx, dy, &LayoutConfig::default())?;
+                CommandResult::None
             }
             EditCommand::ReapplyAutomaticLayout => {
-                todo!("M3 TDD: wire ReapplyAutomaticLayout after Red-phase verification")
+                reapply_automatic_layout(&mut working);
+                CommandResult::None
             }
         };
 
