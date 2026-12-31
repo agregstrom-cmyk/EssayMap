@@ -248,22 +248,22 @@ fn compute_radial_layout_inner(
     let mut positioned = Vec::with_capacity(doc.nodes.len());
     let mut placed_ids: HashSet<&str> = HashSet::with_capacity(doc.nodes.len());
 
-    struct Placer<'a> {
-        nodes_by_id: &'a HashMap<&'a str, &'a Node>,
-        children_map: &'a HashMap<&'a str, Vec<&'a str>>,
-        collapsed_set: &'a HashSet<&'a str>,
-        size_map: &'a HashMap<&'a str, (f64, f64)>,
-        height_memo: &'a HashMap<&'a str, f64>,
-        desc_memo: &'a mut HashMap<&'a str, usize>,
-        placed_ids: &'a mut HashSet<&'a str>,
-        out: &'a mut Vec<PositionedNode>,
-        config: &'a LayoutConfig,
+    struct Placer<'doc, 'b> {
+        nodes_by_id: &'b HashMap<&'doc str, &'doc Node>,
+        children_map: &'b HashMap<&'doc str, Vec<&'doc str>>,
+        collapsed_set: &'b HashSet<&'doc str>,
+        size_map: &'b HashMap<&'doc str, (f64, f64)>,
+        height_memo: &'b HashMap<&'doc str, f64>,
+        desc_memo: &'b mut HashMap<&'doc str, usize>,
+        placed_ids: &'b mut HashSet<&'doc str>,
+        out: &'b mut Vec<PositionedNode>,
+        config: &'b LayoutConfig,
     }
 
-    impl<'a> Placer<'a> {
+    impl<'doc> Placer<'doc, '_> {
         fn place_branch(
             &mut self,
-            node_id: &'a str,
+            node_id: &'doc str,
             parent_outer_x: f64,
             band_top: f64,
             side: RadialSide,
