@@ -31,6 +31,7 @@
     "expandBranch": "Expand branch",
     "toggleView": "Switch view",
     "exportDocx": "Export to Word",
+    "versionHistory": "Version history",
     "options": "Options"
   },
   "tabs": {
@@ -102,6 +103,15 @@
     "reapplyLayoutConfirm": "Reset all manually positioned nodes back to the automatic radial layout? Your essay hierarchy and sibling order will not change.",
     "unsavedChangesTitle": "Unsaved changes",
     "unsavedChangesConfirm": "This map has unsaved changes. Close the tab and discard unsaved changes?",
+    "externalModTitle": "External modification detected",
+    "externalModDescription": "This map file was modified outside EssayMap since your last save. Choose how to proceed:",
+    "overwrite": "Overwrite",
+    "saveAsCopy": "Save as copy",
+    "reloadExternal": "Reload",
+    "crashRecoveryTitle": "Crash recovery",
+    "crashRecoveryDescription": "EssayMap found an unsaved session from an unexpected exit. Would you like to recover it?",
+    "recover": "Recover",
+    "discard": "Discard",
     "confirm": "Confirm",
     "cancel": "Cancel",
     "close": "Close",
@@ -135,5 +145,37 @@
     "detachedState": "Detached",
     "unlinkedIdeasHeading": "Unlinked ideas",
     "hasNotes": "Has notes"
+  },
+  "search": {
+    "findAndReplaceTitle": "Find and replace",
+    "findTextLabel": "Find text",
+    "replaceWithLabel": "Replace with",
+    "matchCounter": "{{current}} of {{total}}",
+    "noMatches": "0 matches",
+    "previousMatch": "Previous match",
+    "nextMatch": "Next match",
+    "replace": "Replace",
+    "replaceAll": "Replace all",
+    "closeFind": "Close find"
+  },
+  "versions": {
+    "title": "Version history",
+    "labelField": "Version label",
+    "saveVersion": "Save version",
+    "openAsNewMap": "Open as new map",
+    "restore": "Restore",
+    "emptyState": "No saved versions yet."
+  },
+  "library": {
+    "foldersHeading": "Library folders",
+    "addFolderLabel": "Add library folder",
+    "addFolderButton": "Add folder",
+    "searchHeading": "Offline library search",
+    "searchLabel": "Search library",
+    "searchButton": "Search maps",
+    "openSearchResult": "Open search result",
+    "mapsHeading": "Saved maps",
+    "recentsHeading": "Recent files",
+    "emptyMaps": "No maps found in your library folders yet."
   }
 }

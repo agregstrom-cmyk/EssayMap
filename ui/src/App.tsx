@@ -1,9 +1,20 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from "react";
+import { FindReplaceBar } from "./components/FindReplaceBar";
 import { ImageLightboxModal } from "./components/ImageLightboxModal";
+import { MapLibraryModal } from "./components/MapLibraryModal";
 import { MapView } from "./components/MapView";
 import { OutlineView } from "./components/OutlineView";
+import { VersionHistoryModal } from "./components/VersionHistoryModal";
 import { t } from "./i18n";
-import { defaultIpc, type EssayMapIpc } from "./ipc/client";
+import {
+  defaultIpc,
+  type EssayMapIpc,
+  type LibraryEntry,
+  type LibraryListing,
+  type LibrarySearchResult,
+  type RecoveryItem,
+  type VersionSummary,
+} from "./ipc/client";
 import {
   addChildNode,
   addCrossLink,
@@ -53,6 +64,7 @@ import {
   sanitiseAttachmentFilename,
   validateExternalUrl,
 } from "./state/richContent";
+import { findInDocument, replaceInDocument } from "./state/search";
 import {
   CUSTOMISABLE_SHORTCUT_ACTIONS,
   DEFAULT_SHORTCUTS,
@@ -178,7 +190,10 @@ function clampZoom(value: number): number {
 }
 
 function createOpenMapTab(id: string, title: string): OpenMapTab {
-  const initialDoc = createInitialEssayMap(title);
+  return createTabFromDocument(id, createInitialEssayMap(title));
+}
+
+function createTabFromDocument(id: string, initialDoc: MapDocumentModel): OpenMapTab {
   return {
     id,
     history: {
@@ -188,13 +203,37 @@ function createOpenMapTab(id: string, title: string): OpenMapTab {
     },
     savedDoc: initialDoc,
     viewMode: "map",
-    zoom: 1.0,
-    viewport: { x: 0, y: 0 },
-    selectedNodeId: "n_root",
-    selectedNodeIds: new Set(["n_root"]),
+    zoom: initialDoc.view?.zoom ?? 1.0,
+    viewport: initialDoc.view?.viewport ?? { x: 0, y: 0 },
+    selectedNodeId: initialDoc.rootNodeId,
+    selectedNodeIds: new Set([initialDoc.rootNodeId]),
     editingNodeId: null,
     editDraft: "",
   };
+}
+
+function parseDocumentJson(raw: string): MapDocumentModel | null {
+  try {
+    const parsed = JSON.parse(raw) as Partial<MapDocumentModel>;
+    if (!parsed || !Array.isArray(parsed.nodes) || !parsed.rootNodeId) {
+      return null;
+    }
+    return {
+      format: "essaymap",
+      version: 1,
+      rootNodeId: parsed.rootNodeId,
+      detachedRootIds: Array.isArray(parsed.detachedRootIds) ? parsed.detachedRootIds : [],
+      nodes: parsed.nodes,
+      edges: Array.isArray(parsed.edges) ? parsed.edges : [],
+      view: parsed.view ?? {
+        zoom: 1.0,
+        viewport: { x: 0, y: 0 },
+        collapsedNodeIds: [],
+      },
+    };
+  } catch {
+    return null;
+  }
 }
 
 function getTabTitle(tab: OpenMapTab): string {
@@ -202,7 +241,7 @@ function getTabTitle(tab: OpenMapTab): string {
   return root?.text.trim() ? root.text : t("ribbon.defaultEssayTitle");
 }
 
-export function App({ ipc = defaultIpc }: AppProps = {}) {
+export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {}) {
   const nextTabIdRef = useRef<number>(2);
   const [tabs, setTabs] = useState<OpenMapTab[]>(() => [
     createOpenMapTab("tab_1", t("ribbon.defaultEssayTitle")),
@@ -302,6 +341,28 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
   const [lightboxAttachment, setLightboxAttachment] = useState<NodeAttachmentModel | null>(null);
   const lightboxTriggerRef = useRef<HTMLButtonElement | null>(null);
   const nextAttachmentIdRef = useRef<number>(1);
+
+  // M6 Live Autosave, Crash Recovery, Version History, Map Library & Find/Replace state.
+  const lastFailedSaveDocRef = useRef<MapDocumentModel | null>(null);
+  const [externalConflict, setExternalConflict] = useState<{
+    docId: string;
+    externalDocumentJson?: string;
+  } | null>(null);
+  const [pendingRecoveries, setPendingRecoveries] = useState<RecoveryItem[]>([]);
+  const [versionHistoryOpen, setVersionHistoryOpen] = useState<boolean>(false);
+  const [versionsList, setVersionsList] = useState<VersionSummary[]>([]);
+  const [libraryOpen, setLibraryOpen] = useState<boolean>(false);
+  const [libraryListing, setLibraryListing] = useState<LibraryListing>({
+    defaultFolder: "Documents\\EssayMap",
+    customFolders: [],
+    maps: [],
+    recents: [],
+  });
+  const [librarySearchResults, setLibrarySearchResults] = useState<LibrarySearchResult[]>([]);
+  const [findOpen, setFindOpen] = useState<boolean>(false);
+  const [findQuery, setFindQuery] = useState<string>("");
+  const [replaceDraft, setReplaceDraft] = useState<string>("");
+  const [activeMatchIdx, setActiveMatchIdx] = useState<number>(0);
 
   const [focusRestoreTick, setFocusRestoreTick] = useState<number>(0);
 
@@ -708,7 +769,78 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
     reapplyDialogOpen ||
     pendingDelete !== null ||
     pendingCloseTabId !== null ||
-    lightboxAttachment !== null;
+    lightboxAttachment !== null ||
+    externalConflict !== null ||
+    pendingRecoveries.length > 0 ||
+    versionHistoryOpen ||
+    libraryOpen;
+
+  // M6: Check for pending crash recovery sessions on mount.
+  useEffect(() => {
+    let active = true;
+    if (ipc.listRecoveries) {
+      void ipc.listRecoveries().then((items) => {
+        if (active && items.length > 0) {
+          setPendingRecoveries(items);
+        }
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [ipc]);
+
+  // M6: Debounced live autosave whenever the active tab has uncommitted edits.
+  useEffect(() => {
+    if (!ipc.autosaveMap || externalConflict) {
+      return;
+    }
+    if (doc === activeTab.savedDoc || doc === lastFailedSaveDocRef.current) {
+      return;
+    }
+
+    setStatusMessage(t("statusBar.saving"));
+    const tabId = activeTab.id;
+    const targetDoc = doc;
+    const title = getTabTitle(activeTab);
+
+    const timer = window.setTimeout(() => {
+      void ipc
+        .autosaveMap?.({
+          docId: tabId,
+          title,
+          documentJson: JSON.stringify(targetDoc),
+        })
+        .then((result) => {
+          if (!result) {
+            return;
+          }
+          if (result.status === "saved") {
+            lastFailedSaveDocRef.current = null;
+            setTabs((prev) =>
+              prev.map((tab) =>
+                tab.id === tabId && tab.history.present === targetDoc
+                  ? { ...tab, savedDoc: targetDoc }
+                  : tab,
+              ),
+            );
+            setStatusMessage(t("statusBar.saved"));
+          } else if (result.status === "failed") {
+            lastFailedSaveDocRef.current = targetDoc;
+            setStatusMessage(t("statusBar.saveFailed"));
+          } else if (result.status === "external-modification") {
+            lastFailedSaveDocRef.current = targetDoc;
+            setStatusMessage(t("statusBar.saveFailed"));
+            setExternalConflict({
+              docId: tabId,
+              externalDocumentJson: result.externalDocumentJson,
+            });
+          }
+        });
+    }, autosaveDelayMs);
+
+    return () => window.clearTimeout(timer);
+  }, [activeTab, autosaveDelayMs, doc, externalConflict, ipc]);
 
   useEffect(() => {
     const onWindowKeyDown = (event: KeyboardEvent) => {
@@ -729,6 +861,9 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
       } else if (matchesShortcut(event, getShortcutKeys(shortcuts, "nextTab"))) {
         event.preventDefault();
         handleCycleTab(1);
+      } else if (matchesShortcut(event, getShortcutKeys(shortcuts, "find"))) {
+        event.preventDefault();
+        setFindOpen(true);
       } else if (matchesShortcut(event, getShortcutKeys(shortcuts, "toggleView"))) {
         event.preventDefault();
         toggleView();
@@ -1021,6 +1156,230 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
     lightboxTriggerRef.current?.focus();
   }, []);
 
+  const openDocumentInNewTab = useCallback((loadedDoc: MapDocumentModel) => {
+    const newId = `tab_${nextTabIdRef.current++}`;
+    const newTab = createTabFromDocument(newId, loadedDoc);
+    setTabs((prev) => [...prev, newTab]);
+    setActiveTabId(newId);
+  }, []);
+
+  const replaceActiveTabDocument = useCallback(
+    (loadedDoc: MapDocumentModel, markClean: boolean) => {
+      updateActiveTab((tab) => ({
+        ...tab,
+        history: markClean
+          ? { past: [], present: loadedDoc, future: [] }
+          : { past: [...tab.history.past, tab.history.present], present: loadedDoc, future: [] },
+        savedDoc: markClean ? loadedDoc : tab.savedDoc,
+        selectedNodeId: loadedDoc.rootNodeId,
+        selectedNodeIds: new Set([loadedDoc.rootNodeId]),
+        editingNodeId: null,
+      }));
+    },
+    [updateActiveTab],
+  );
+
+  // M6: Conflict & Crash Recovery handlers.
+  const handleConflictOverwrite = async () => {
+    if (!externalConflict) {
+      return;
+    }
+    const res = await ipc.autosaveMap?.({
+      docId: activeTab.id,
+      title: getTabTitle(activeTab),
+      documentJson: JSON.stringify(doc),
+      forceOverwrite: true,
+    });
+    setExternalConflict(null);
+    if (res?.status === "saved") {
+      lastFailedSaveDocRef.current = null;
+      updateActiveTab((tab) => ({ ...tab, savedDoc: tab.history.present }));
+      setStatusMessage(t("statusBar.saved"));
+    }
+    restoreWorkspaceFocus();
+  };
+
+  const handleConflictSaveCopy = async () => {
+    if (!externalConflict) {
+      return;
+    }
+    await ipc.autosaveMap?.({
+      docId: activeTab.id,
+      title: getTabTitle(activeTab),
+      documentJson: JSON.stringify(doc),
+      saveAsCopy: true,
+    });
+    setExternalConflict(null);
+    setStatusMessage(t("statusBar.saved"));
+    restoreWorkspaceFocus();
+  };
+
+  const handleConflictReload = () => {
+    if (externalConflict?.externalDocumentJson) {
+      const parsed = parseDocumentJson(externalConflict.externalDocumentJson);
+      if (parsed) {
+        lastFailedSaveDocRef.current = null;
+        replaceActiveTabDocument(parsed, true);
+        setStatusMessage(t("statusBar.saved"));
+      }
+    }
+    setExternalConflict(null);
+    restoreWorkspaceFocus();
+  };
+
+  const handleResolveRecovery = async (item: RecoveryItem, action: "accept" | "discard") => {
+    await ipc.resolveRecovery?.(item.docId, action);
+    if (action === "accept") {
+      const parsed = parseDocumentJson(item.documentJson);
+      if (parsed) {
+        replaceActiveTabDocument(parsed, false);
+      }
+    }
+    setPendingRecoveries((prev) => prev.filter((entry) => entry.docId !== item.docId));
+    restoreWorkspaceFocus();
+  };
+
+  // M6: Version History handlers.
+  const handleOpenVersionHistory = async () => {
+    const listed = (await ipc.listVersions?.(activeTab.id)) ?? [];
+    setVersionsList(listed);
+    setVersionHistoryOpen(true);
+  };
+
+  const handleSaveManualVersion = async (label: string) => {
+    const created = await ipc.createVersion?.(
+      activeTab.id,
+      JSON.stringify(doc),
+      "manual",
+      label || undefined,
+    );
+    if (created) {
+      setVersionsList((prev) => [created, ...prev]);
+    }
+  };
+
+  const handleRestoreVersion = async (version: VersionSummary) => {
+    const restored = await ipc.restoreVersion?.(activeTab.id, version.versionId);
+    const json = restored?.documentJson ?? version.documentJson;
+    if (json) {
+      const parsed = parseDocumentJson(json);
+      if (parsed) {
+        replaceActiveTabDocument(parsed, false);
+      }
+    }
+    setVersionHistoryOpen(false);
+    restoreWorkspaceFocus();
+  };
+
+  const handleOpenVersionAsNewMap = async (version: VersionSummary) => {
+    let json = version.documentJson;
+    if (!json) {
+      const restored = await ipc.restoreVersion?.(activeTab.id, version.versionId);
+      json = restored?.documentJson;
+    }
+    if (json) {
+      const parsed = parseDocumentJson(json);
+      if (parsed) {
+        openDocumentInNewTab(parsed);
+      }
+    }
+    setVersionHistoryOpen(false);
+    restoreWorkspaceFocus();
+  };
+
+  // M6: Map Library & Offline Search handlers.
+  const handleOpenLibrary = async () => {
+    const listed = await ipc.listLibrary?.();
+    if (listed) {
+      setLibraryListing(listed);
+    }
+    setLibrarySearchResults([]);
+    setLibraryOpen(true);
+  };
+
+  const handleAddLibraryFolder = async (folderPath: string) => {
+    const updated = await ipc.addLibraryFolder?.(folderPath);
+    if (updated) {
+      setLibraryListing(updated);
+    }
+  };
+
+  const handleSearchLibrary = async (query: string) => {
+    const results = (await ipc.searchLibrary?.(query)) ?? [];
+    setLibrarySearchResults(results);
+  };
+
+  const handleOpenLibraryEntry = (entry: LibraryEntry) => {
+    const parsed = entry.documentJson
+      ? parseDocumentJson(entry.documentJson)
+      : createInitialEssayMap(entry.title);
+    if (parsed) {
+      openDocumentInNewTab(parsed);
+    }
+    setLibraryOpen(false);
+    restoreWorkspaceFocus();
+  };
+
+  const handleOpenLibrarySearchResult = (result: LibrarySearchResult) => {
+    const parsed = result.documentJson
+      ? parseDocumentJson(result.documentJson)
+      : createInitialEssayMap(result.title);
+    if (parsed) {
+      openDocumentInNewTab(parsed);
+    }
+    setLibraryOpen(false);
+    restoreWorkspaceFocus();
+  };
+
+  // M6: In-map Find & Replace helpers.
+  const searchMatches = findOpen ? findInDocument(doc, findQuery, false) : [];
+  const safeMatchIdx =
+    searchMatches.length > 0 ? ((activeMatchIdx % searchMatches.length) + searchMatches.length) % searchMatches.length : 0;
+
+  const handleFindQueryChange = (value: string) => {
+    setFindQuery(value);
+    setActiveMatchIdx(0);
+    const nextMatches = findInDocument(doc, value, false);
+    if (nextMatches.length > 0) {
+      selectSingle(nextMatches[0].nodeId);
+    }
+  };
+
+  const handleStepMatch = (delta: 1 | -1) => {
+    if (searchMatches.length === 0) {
+      return;
+    }
+    const nextIdx = (safeMatchIdx + delta + searchMatches.length) % searchMatches.length;
+    setActiveMatchIdx(nextIdx);
+    selectSingle(searchMatches[nextIdx].nodeId);
+  };
+
+  const handleReplaceCurrentMatch = () => {
+    const target = searchMatches[safeMatchIdx];
+    if (!target) {
+      return;
+    }
+    commitDoc((current) => {
+      const res = replaceInDocument(current, findQuery, replaceDraft, false, target.nodeId);
+      return res.replacedCount > 0 ? res.doc : null;
+    });
+  };
+
+  const handleReplaceAllMatches = () => {
+    if (searchMatches.length === 0) {
+      return;
+    }
+    commitDoc((current) => {
+      const res = replaceInDocument(current, findQuery, replaceDraft, false);
+      return res.replacedCount > 0 ? res.doc : null;
+    });
+  };
+
+  const handleCloseFind = () => {
+    setFindOpen(false);
+    restoreWorkspaceFocus();
+  };
+
   const renderRichNoteSpan = (span: RichTextSpanModel, index: number): ReactNode => {
     let content: ReactNode = span.text;
     if (span.underline) {
@@ -1268,6 +1627,14 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
           <button
             type="button"
             data-ribbon-group="file"
+            title={t("ribbon.versionHistory")}
+            onClick={() => void handleOpenVersionHistory()}
+          >
+            {t("ribbon.versionHistory")}
+          </button>
+          <button
+            type="button"
+            data-ribbon-group="file"
             title={t("ribbon.options")}
             onClick={handleOpenOptions}
           >
@@ -1349,12 +1716,31 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
               );
             })}
           </div>
-          <button type="button" className="map-library-button">
+          <button
+            type="button"
+            className="map-library-button"
+            onClick={() => void handleOpenLibrary()}
+          >
             {t("tabs.mapLibrary")}
           </button>
         </nav>
 
         <main aria-label={t("a11y.workspaceLabel")} className="essaymap-workspace">
+          {findOpen && (
+            <FindReplaceBar
+              query={findQuery}
+              replacement={replaceDraft}
+              matchCount={searchMatches.length}
+              activeMatchIndex={safeMatchIdx}
+              onQueryChange={handleFindQueryChange}
+              onReplacementChange={setReplaceDraft}
+              onPreviousMatch={() => handleStepMatch(-1)}
+              onNextMatch={() => handleStepMatch(1)}
+              onReplaceCurrent={handleReplaceCurrentMatch}
+              onReplaceAll={handleReplaceAllMatches}
+              onClose={handleCloseFind}
+            />
+          )}
           {viewMode === "map" ? (
             <MapView
               doc={doc}
@@ -1365,6 +1751,7 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
               editingNodeId={editingNodeId}
               editDraft={editDraft}
               focusRestoreTick={focusRestoreTick}
+              suppressAutoFocus={findOpen}
               onSelectNode={handleSelectNode}
               onStartEdit={handleStartEdit}
               onEditDraftChange={handleEditDraftChange}
@@ -1384,6 +1771,7 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
               editingNodeId={editingNodeId}
               editDraft={editDraft}
               focusRestoreTick={focusRestoreTick}
+              suppressAutoFocus={findOpen}
               onSelectNode={handleSelectNode}
               onStartEdit={handleStartEdit}
               onEditDraftChange={handleEditDraftChange}
@@ -2001,6 +2389,90 @@ export function App({ ipc = defaultIpc }: AppProps = {}) {
 
       {lightboxAttachment && (
         <ImageLightboxModal attachment={lightboxAttachment} onClose={handleCloseLightbox} />
+      )}
+
+      {externalConflict && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="external-conflict-title"
+          className="modal-backdrop"
+        >
+          <div className="modal-card">
+            <h2 id="external-conflict-title">{t("dialogs.externalModTitle")}</h2>
+            <p>{t("dialogs.externalModDescription")}</p>
+            <div className="modal-actions">
+              <button type="button" onClick={() => void handleConflictOverwrite()}>
+                {t("dialogs.overwrite")}
+              </button>
+              <button type="button" onClick={() => void handleConflictSaveCopy()}>
+                {t("dialogs.saveAsCopy")}
+              </button>
+              <button type="button" onClick={handleConflictReload}>
+                {t("dialogs.reloadExternal")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingRecoveries.length > 0 && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="crash-recovery-title"
+          className="modal-backdrop"
+        >
+          <div className="modal-card">
+            <h2 id="crash-recovery-title">{t("dialogs.crashRecoveryTitle")}</h2>
+            <p>{t("dialogs.crashRecoveryDescription")}</p>
+            <p>
+              <strong>{pendingRecoveries[0].title}</strong> ({pendingRecoveries[0].savedAt})
+            </p>
+            <div className="modal-actions">
+              <button
+                type="button"
+                onClick={() => void handleResolveRecovery(pendingRecoveries[0], "discard")}
+              >
+                {t("dialogs.discard")}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleResolveRecovery(pendingRecoveries[0], "accept")}
+              >
+                {t("dialogs.recover")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {versionHistoryOpen && (
+        <VersionHistoryModal
+          versions={versionsList}
+          onSaveVersion={(label) => void handleSaveManualVersion(label)}
+          onRestoreVersion={(ver) => void handleRestoreVersion(ver)}
+          onOpenVersionAsNewMap={(ver) => void handleOpenVersionAsNewMap(ver)}
+          onClose={() => {
+            setVersionHistoryOpen(false);
+            restoreWorkspaceFocus();
+          }}
+        />
+      )}
+
+      {libraryOpen && (
+        <MapLibraryModal
+          listing={libraryListing}
+          searchResults={librarySearchResults}
+          onAddFolder={(folder) => void handleAddLibraryFolder(folder)}
+          onSearchLibrary={(query) => void handleSearchLibrary(query)}
+          onOpenMapEntry={handleOpenLibraryEntry}
+          onOpenSearchResult={handleOpenLibrarySearchResult}
+          onClose={() => {
+            setLibraryOpen(false);
+            restoreWorkspaceFocus();
+          }}
+        />
       )}
     </div>
   );
