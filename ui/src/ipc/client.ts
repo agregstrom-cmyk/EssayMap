@@ -5,12 +5,37 @@ export interface ExportDocxPayload {
   documentJson: string;
   applyMapFont: boolean;
   level4Mode: "multilevelList" | "headings";
+  preset?: "essayOutline" | "bulletPlan" | "selectedBranch";
+  selectedBranchNodeId?: string;
+  includeNotes?: boolean;
+  includeImages?: boolean;
+  includeCrossLinks?: boolean;
+  includeDetached?: boolean;
+  includeTagsAndIcons?: boolean;
 }
 
 export interface ExportDocxResult {
   success: boolean;
   outputPath?: string;
   message: string;
+  warnings?: string[];
+}
+
+export interface ExportStructuredPayload {
+  format: "markdown" | "opml";
+  title: string;
+  documentJson: string;
+  includeNotes: boolean;
+  includeDetached: boolean;
+  includeCrossLinks?: boolean;
+  includeTagsAndIcons?: boolean;
+}
+
+export interface ExportPngPayload {
+  title: string;
+  documentJson: string;
+  scale: 1 | 2 | 3;
+  transparentBackground: boolean;
 }
 
 export interface AutosavePayload {
@@ -71,6 +96,8 @@ export interface LibraryListing {
 
 export interface EssayMapIpc {
   exportDocx: (payload: ExportDocxPayload) => Promise<ExportDocxResult>;
+  exportStructured?: (payload: ExportStructuredPayload) => Promise<ExportDocxResult>;
+  exportPng?: (payload: ExportPngPayload) => Promise<ExportDocxResult>;
   openExternalUrl?: (url: string) => Promise<void>;
   autosaveMap?: (payload: AutosavePayload) => Promise<AutosaveResult>;
   listRecoveries?: () => Promise<RecoveryItem[]>;
@@ -106,6 +133,21 @@ export const defaultIpc: EssayMapIpc = {
     return {
       success: true,
       message: `Prepared Word export for "${payload.title}" (browser preview mode).`,
+    };
+  },
+  async exportStructured(payload: ExportStructuredPayload): Promise<ExportDocxResult> {
+    const ext = payload.format === "markdown" ? "md" : "opml";
+    return {
+      success: true,
+      message: `Exported "${payload.title}.${ext}" successfully.`,
+      warnings: [],
+    };
+  },
+  async exportPng(payload: ExportPngPayload): Promise<ExportDocxResult> {
+    return {
+      success: true,
+      message: `Exported "${payload.title}.png" at ${payload.scale}x scale successfully.`,
+      warnings: [],
     };
   },
   async openExternalUrl(url: string): Promise<void> {

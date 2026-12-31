@@ -31,6 +31,8 @@
     "expandBranch": "Expand branch",
     "toggleView": "Switch view",
     "exportDocx": "Export to Word",
+    "exportOptions": "Export map",
+    "importMap": "Import map",
     "versionHistory": "Version history",
     "options": "Options"
   },
@@ -177,5 +179,36 @@
     "mapsHeading": "Saved maps",
     "recentsHeading": "Recent files",
     "emptyMaps": "No maps found in your library folders yet."
+  },
+  "exportDialog": {
+    "title": "Export map",
+    "formatLabel": "Export format",
+    "formatDocx": "Word (.docx)",
+    "formatMarkdown": "Markdown (.md)",
+    "formatOpml": "OPML (.opml)",
+    "formatPng": "PNG image (.png)",
+    "presetLabel": "Export preset",
+    "presetEssayOutline": "Essay outline",
+    "presetBulletPlan": "Bullet plan",
+    "presetSelectedBranch": "Selected branch",
+    "level4Label": "Level 4 onward",
+    "level4List": "Multilevel list",
+    "level4Headings": "Heading 4–9",
+    "applyMapFont": "Apply map font",
+    "includeNotes": "Include notes",
+    "includeImages": "Include images",
+    "includeCrossLinks": "Include cross-links",
+    "includeDetached": "Include detached branches",
+    "includeTagsAndIcons": "Include tags and icons",
+    "pngScaleLabel": "Image scale",
+    "transparentBackground": "Transparent background",
+    "runExport": "Run export"
+  },
+  "importDialog": {
+    "title": "Import map",
+    "description": "Import a canonical map.json, OPML 2.0, Markdown, or indented plain-text outline into a new map tab.",
+    "chooseFileLabel": "Choose file to import",
+    "importButton": "Import",
+    "noFileSelected": "Please choose a valid file to import."
   }
 }

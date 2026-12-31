@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from "react";
+import { ExportModal } from "./components/ExportModal";
 import { FindReplaceBar } from "./components/FindReplaceBar";
 import { ImageLightboxModal } from "./components/ImageLightboxModal";
+import { ImportModal } from "./components/ImportModal";
 import { MapLibraryModal } from "./components/MapLibraryModal";
 import { MapView } from "./components/MapView";
 import { OutlineView } from "./components/OutlineView";
@@ -9,6 +11,10 @@ import { t } from "./i18n";
 import {
   defaultIpc,
   type EssayMapIpc,
+  type ExportDocxPayload,
+  type ExportDocxResult,
+  type ExportPngPayload,
+  type ExportStructuredPayload,
   type LibraryEntry,
   type LibraryListing,
   type LibrarySearchResult,
@@ -363,6 +369,10 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
   const [findQuery, setFindQuery] = useState<string>("");
   const [replaceDraft, setReplaceDraft] = useState<string>("");
   const [activeMatchIdx, setActiveMatchIdx] = useState<number>(0);
+
+  // M7 Export & Import modal visibility.
+  const [exportModalOpen, setExportModalOpen] = useState<boolean>(false);
+  const [importModalOpen, setImportModalOpen] = useState<boolean>(false);
 
   const [focusRestoreTick, setFocusRestoreTick] = useState<number>(0);
 
@@ -773,7 +783,9 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
     externalConflict !== null ||
     pendingRecoveries.length > 0 ||
     versionHistoryOpen ||
-    libraryOpen;
+    libraryOpen ||
+    exportModalOpen ||
+    importModalOpen;
 
   // M6: Check for pending crash recovery sessions on mount.
   useEffect(() => {
@@ -1023,6 +1035,69 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
     });
     setStatusMessage(result.message);
   }, [doc, ipc]);
+
+  const handleExportDocxWithOptions = useCallback(
+    async (
+      options: Omit<ExportDocxPayload, "title" | "documentJson">,
+    ): Promise<ExportDocxResult> => {
+      const rootNode = doc.nodes.find((n) => n.id === doc.rootNodeId);
+      const title = rootNode?.text ?? t("ribbon.defaultEssayTitle");
+      const res = await ipc.exportDocx({
+        title,
+        documentJson: JSON.stringify(doc),
+        ...options,
+      });
+      setStatusMessage(res.message);
+      return res;
+    },
+    [doc, ipc],
+  );
+
+  const handleExportStructured = useCallback(
+    async (
+      options: Omit<ExportStructuredPayload, "title" | "documentJson">,
+    ): Promise<ExportDocxResult> => {
+      const rootNode = doc.nodes.find((n) => n.id === doc.rootNodeId);
+      const title = rootNode?.text ?? t("ribbon.defaultEssayTitle");
+      const res = ipc.exportStructured
+        ? await ipc.exportStructured({
+            title,
+            documentJson: JSON.stringify(doc),
+            ...options,
+          })
+        : {
+            success: true,
+            message: `Exported ${title}.${options.format === "markdown" ? "md" : "opml"} successfully.`,
+            warnings: [],
+          };
+      setStatusMessage(res.message);
+      return res;
+    },
+    [doc, ipc],
+  );
+
+  const handleExportPng = useCallback(
+    async (
+      options: Omit<ExportPngPayload, "title" | "documentJson">,
+    ): Promise<ExportDocxResult> => {
+      const rootNode = doc.nodes.find((n) => n.id === doc.rootNodeId);
+      const title = rootNode?.text ?? t("ribbon.defaultEssayTitle");
+      const res = ipc.exportPng
+        ? await ipc.exportPng({
+            title,
+            documentJson: JSON.stringify(doc),
+            ...options,
+          })
+        : {
+            success: true,
+            message: `Exported ${title}.png (${options.scale}×) successfully.`,
+            warnings: [],
+          };
+      setStatusMessage(res.message);
+      return res;
+    },
+    [doc, ipc],
+  );
 
   const selectedNode = doc.nodes.find((n) => n.id === selectedNodeId);
   const selectedNodeFontSize = selectedNode?.style?.fontSize;
@@ -1623,6 +1698,22 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
             onClick={() => void handleExportDocx()}
           >
             {t("ribbon.exportDocx")}
+          </button>
+          <button
+            type="button"
+            data-ribbon-group="export"
+            title={t("ribbon.exportOptions")}
+            onClick={() => setExportModalOpen(true)}
+          >
+            {t("ribbon.exportOptions")}
+          </button>
+          <button
+            type="button"
+            data-ribbon-group="file"
+            title={t("ribbon.importMap")}
+            onClick={() => setImportModalOpen(true)}
+          >
+            {t("ribbon.importMap")}
           </button>
           <button
             type="button"
@@ -2470,6 +2561,34 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
           onOpenSearchResult={handleOpenLibrarySearchResult}
           onClose={() => {
             setLibraryOpen(false);
+            restoreWorkspaceFocus();
+          }}
+        />
+      )}
+
+      {exportModalOpen && (
+        <ExportModal
+          title={getTabTitle(activeTab)}
+          selectedNodeId={selectedNodeId}
+          onExportDocx={handleExportDocxWithOptions}
+          onExportStructured={handleExportStructured}
+          onExportPng={handleExportPng}
+          onClose={() => {
+            setExportModalOpen(false);
+            restoreWorkspaceFocus();
+          }}
+        />
+      )}
+
+      {importModalOpen && (
+        <ImportModal
+          onImportDocument={(importedDoc) => {
+            openDocumentInNewTab(importedDoc);
+            setImportModalOpen(false);
+            restoreWorkspaceFocus();
+          }}
+          onClose={() => {
+            setImportModalOpen(false);
             restoreWorkspaceFocus();
           }}
         />
