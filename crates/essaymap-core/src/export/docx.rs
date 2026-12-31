@@ -379,7 +379,10 @@ pub fn export_docx_bytes(
     doc: &MapDocument,
     options: &DocxExportOptions,
 ) -> Result<Vec<u8>, ExportError> {
-    let items = project_outline(doc);
+    let items: Vec<OutlineItem> = project_outline(doc)
+        .into_iter()
+        .filter(|item| !item.is_detached)
+        .collect();
     if items.is_empty() {
         return Err(ExportError::InvalidDocument(
             "document has no exportable root node".to_string(),
