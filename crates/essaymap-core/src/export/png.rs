@@ -25,78 +25,78 @@ impl Default for PngExportOptions {
     }
 }
 
-fn set_pixel(buf: &mut [u8], width: u32, height: u32, x: i32, y: i32, rgba: [u8; 4]) {
-    if x < 0 || y < 0 || (x as u32) >= width || (y as u32) >= height {
-        return;
-    }
-    let idx = ((y as u32 * width + x as u32) * 4) as usize;
-    buf[idx..idx + 4].copy_from_slice(&rgba);
-}
-
-fn draw_line(
-    buf: &mut [u8],
+struct RgbaCanvas {
+    pixels: Vec<u8>,
     width: u32,
     height: u32,
-    mut x0: i32,
-    mut y0: i32,
-    x1: i32,
-    y1: i32,
-    rgba: [u8; 4],
-    thickness: i32,
-) {
-    let dx = (x1 - x0).abs();
-    let sx = if x0 < x1 { 1 } else { -1 };
-    let dy = -(y1 - y0).abs();
-    let sy = if y0 < y1 { 1 } else { -1 };
-    let mut err = dx + dy;
+}
 
-    loop {
-        for ox in 0..thickness {
-            for oy in 0..thickness {
-                set_pixel(buf, width, height, x0 + ox, y0 + oy, rgba);
+impl RgbaCanvas {
+    fn new(width: u32, height: u32, bg: [u8; 4]) -> Self {
+        let pixels = bg.repeat((width as usize) * (height as usize));
+        Self {
+            pixels,
+            width,
+            height,
+        }
+    }
+
+    fn set_pixel(&mut self, x: i32, y: i32, rgba: [u8; 4]) {
+        if x < 0 || y < 0 || (x as u32) >= self.width || (y as u32) >= self.height {
+            return;
+        }
+        let idx = ((y as u32 * self.width + x as u32) * 4) as usize;
+        self.pixels[idx..idx + 4].copy_from_slice(&rgba);
+    }
+
+    fn draw_line(&mut self, from: (i32, i32), to: (i32, i32), rgba: [u8; 4], thickness: i32) {
+        let (mut x0, mut y0) = from;
+        let (x1, y1) = to;
+        let dx = (x1 - x0).abs();
+        let sx = if x0 < x1 { 1 } else { -1 };
+        let dy = -(y1 - y0).abs();
+        let sy = if y0 < y1 { 1 } else { -1 };
+        let mut err = dx + dy;
+
+        loop {
+            for ox in 0..thickness {
+                for oy in 0..thickness {
+                    self.set_pixel(x0 + ox, y0 + oy, rgba);
+                }
+            }
+            if x0 == x1 && y0 == y1 {
+                break;
+            }
+            let e2 = 2 * err;
+            if e2 >= dy {
+                err += dy;
+                x0 += sx;
+            }
+            if e2 <= dx {
+                err += dx;
+                y0 += sy;
             }
         }
-        if x0 == x1 && y0 == y1 {
-            break;
-        }
-        let e2 = 2 * err;
-        if e2 >= dy {
-            err += dy;
-            x0 += sx;
-        }
-        if e2 <= dx {
-            err += dx;
-            y0 += sy;
-        }
     }
-}
 
-fn draw_rect(
-    buf: &mut [u8],
-    width: u32,
-    height: u32,
-    x: i32,
-    y: i32,
-    w: i32,
-    h: i32,
-    fill: [u8; 4],
-    border: [u8; 4],
-    border_px: i32,
-) {
-    for py in y..(y + h) {
-        for px in x..(x + w) {
-            let is_border = px < x + border_px
-                || px >= x + w - border_px
-                || py < y + border_px
-                || py >= y + h - border_px;
-            set_pixel(
-                buf,
-                width,
-                height,
-                px,
-                py,
-                if is_border { border } else { fill },
-            );
+    fn draw_rect(
+        &mut self,
+        origin: (i32, i32),
+        size: (i32, i32),
+        fill: [u8; 4],
+        border: [u8; 4],
+        border_px: i32,
+    ) {
+        let (x, y) = origin;
+        let (w, h) = size;
+        for py in y..(y + h) {
+            for px in x..(x + w) {
+                let is_border = px < x + border_px
+                    || px >= x + w - border_px
+                    || py < y + border_px
+                    || py >= y + h - border_px;
+                self.set_pixel(px, py, if is_border { border } else { fill });
+            }
         }
     }
 }
@@ -138,10 +138,7 @@ pub fn export_png_bytes(
         [255u8, 255, 255, 255]
     };
 
-    let mut pixels = vec![0u8; (width as usize) * (height as usize) * 4];
-    for chunk in pixels.chunks_exact_mut(4) {
-        chunk.copy_from_slice(&bg);
-    }
+    let mut canvas = RgbaCanvas::new(width, height, bg);
 
     let offset_x = margin - min_x;
     let offset_y = margin - min_y;
@@ -158,22 +155,12 @@ pub fn export_png_bytes(
     // Draw visible connectors.
     for edge in &doc.edges {
         if let Edge::Child { source, target, .. } = edge
-            && let (Some(&(x0, y0)), Some(&(x1, y1))) = (
+            && let (Some(&from), Some(&to)) = (
                 pos_by_id.get(source.as_str()),
                 pos_by_id.get(target.as_str()),
             )
         {
-            draw_line(
-                &mut pixels,
-                width,
-                height,
-                x0,
-                y0,
-                x1,
-                y1,
-                [148, 163, 184, 255],
-                (2 * scale) as i32,
-            );
+            canvas.draw_line(from, to, [148, 163, 184, 255], (2 * scale) as i32);
         }
     }
 
@@ -188,14 +175,9 @@ pub fn export_png_bytes(
         } else {
             [29, 78, 216, 255]
         };
-        draw_rect(
-            &mut pixels,
-            width,
-            height,
-            rx,
-            ry,
-            rw,
-            rh,
+        canvas.draw_rect(
+            (rx, ry),
+            (rw, rh),
             [248, 250, 252, 255],
             border,
             (2 * scale) as i32,
@@ -211,7 +193,7 @@ pub fn export_png_bytes(
             .write_header()
             .map_err(|e| ExportError::Xml(e.to_string()))?;
         writer
-            .write_image_data(&pixels)
+            .write_image_data(&canvas.pixels)
             .map_err(|e| ExportError::Xml(e.to_string()))?;
     }
 

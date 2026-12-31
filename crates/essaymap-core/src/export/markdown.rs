@@ -65,61 +65,46 @@ fn project_subtree(doc: &MapDocument, start_id: &str) -> Vec<OutlineItem> {
         kids.sort_by_key(|(order, target)| (*order, *target));
     }
 
-    let mut out = Vec::new();
-    let mut visited = HashSet::new();
+    struct SubtreeWalker<'a> {
+        nodes_by_id: HashMap<&'a str, &'a Node>,
+        children: HashMap<&'a str, Vec<(u32, &'a str)>>,
+        visited: HashSet<&'a str>,
+        out: Vec<OutlineItem>,
+    }
 
-    fn walk<'a>(
-        id: &'a str,
-        level: usize,
-        pos: usize,
-        total: usize,
-        nodes_by_id: &HashMap<&'a str, &'a Node>,
-        children: &HashMap<&'a str, Vec<(u32, &'a str)>>,
-        visited: &mut HashSet<&'a str>,
-        out: &mut Vec<OutlineItem>,
-    ) {
-        if !visited.insert(id) {
-            return;
-        }
-        let Some(node) = nodes_by_id.get(id) else {
-            return;
-        };
-        out.push(OutlineItem {
-            node_id: node.id.clone(),
-            text: node.text.clone(),
-            level,
-            sibling_position: pos,
-            sibling_count: total,
-            is_detached: false,
-        });
-        if let Some(kids) = children.get(id) {
-            let count = kids.len();
-            for (idx, (_, child_id)) in kids.iter().enumerate() {
-                walk(
-                    child_id,
-                    level + 1,
-                    idx + 1,
-                    count,
-                    nodes_by_id,
-                    children,
-                    visited,
-                    out,
-                );
+    impl<'a> SubtreeWalker<'a> {
+        fn walk(&mut self, id: &'a str, level: usize, pos: usize, total: usize) {
+            if !self.visited.insert(id) {
+                return;
+            }
+            let Some(node) = self.nodes_by_id.get(id) else {
+                return;
+            };
+            self.out.push(OutlineItem {
+                node_id: node.id.clone(),
+                text: node.text.clone(),
+                level,
+                sibling_position: pos,
+                sibling_count: total,
+                is_detached: false,
+            });
+            if let Some(kids) = self.children.get(id).cloned() {
+                let count = kids.len();
+                for (idx, (_, child_id)) in kids.into_iter().enumerate() {
+                    self.walk(child_id, level + 1, idx + 1, count);
+                }
             }
         }
     }
 
-    walk(
-        start_id,
-        0,
-        1,
-        1,
-        &nodes_by_id,
-        &children,
-        &mut visited,
-        &mut out,
-    );
-    out
+    let mut walker = SubtreeWalker {
+        nodes_by_id,
+        children,
+        visited: HashSet::new(),
+        out: Vec::new(),
+    };
+    walker.walk(start_id, 0, 1, 1);
+    walker.out
 }
 
 fn format_item_text(node: &Node, include_tags_and_icons: bool) -> String {
