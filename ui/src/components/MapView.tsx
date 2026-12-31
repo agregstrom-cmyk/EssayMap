@@ -59,15 +59,9 @@ export function MapView({
     if (event.key === "Enter") {
       event.preventDefault();
       onCommitEdit();
-      requestAnimationFrame(() => {
-        nodeButtonRefs.current.get(selectedNodeId)?.focus();
-      });
     } else if (event.key === "Escape") {
       event.preventDefault();
       onCancelEdit();
-      requestAnimationFrame(() => {
-        nodeButtonRefs.current.get(selectedNodeId)?.focus();
-      });
     }
   };
 
