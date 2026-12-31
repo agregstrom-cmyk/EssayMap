@@ -14,6 +14,7 @@ use crate::ops::{
 use crate::rich_content::{
     add_node_tag, remove_node_attachment, remove_node_tag, set_node_icon, set_node_style,
 };
+use crate::search::{SearchOptions, replace_in_document};
 
 pub const DEFAULT_MAX_HISTORY: usize = 200;
 
@@ -110,6 +111,12 @@ pub enum EditCommand {
         node_id: String,
         attachment_id: String,
     },
+    ReplaceInDocument {
+        query: String,
+        replacement: String,
+        options: SearchOptions,
+        target_node_id: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,6 +125,7 @@ pub enum CommandResult {
     NodeId(String),
     EdgeId(String),
     DeletedCount(usize),
+    ReplacedCount(usize),
 }
 
 #[derive(Debug, Clone)]
@@ -260,6 +268,18 @@ impl DocumentSession {
                 remove_node_attachment(&mut working, &node_id, &attachment_id)?;
                 CommandResult::None
             }
+            EditCommand::ReplaceInDocument {
+                query,
+                replacement,
+                options,
+                target_node_id,
+            } => CommandResult::ReplacedCount(replace_in_document(
+                &mut working,
+                &query,
+                &replacement,
+                options,
+                target_node_id.as_deref(),
+            )),
         };
 
         validate_invariants(&working).map_err(OpsError::InvariantViolation)?;

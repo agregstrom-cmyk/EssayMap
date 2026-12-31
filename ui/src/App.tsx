@@ -67,6 +67,7 @@ import {
 
 export interface AppProps {
   ipc?: EssayMapIpc;
+  autosaveDelayMs?: number;
 }
 
 type ThemeMode = "light" | "dark" | "high-contrast";
