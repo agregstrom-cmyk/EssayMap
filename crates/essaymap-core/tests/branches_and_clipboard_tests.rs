@@ -51,7 +51,8 @@ fn m2_br_02_reconnect_branch_attaches_to_target_and_blocks_cycles() {
     validate_invariants(&doc).unwrap();
     assert!(doc.detached_root_ids.is_empty());
 
-    let outline: Vec<(&str, usize, bool)> = project_outline(&doc)
+    let items = project_outline(&doc);
+    let outline: Vec<(&str, usize, bool)> = items
         .iter()
         .map(|i| (i.text.as_str(), i.level, i.is_detached))
         .collect();
@@ -78,7 +79,8 @@ fn m2_br_03_outline_projection_exposes_detached_branches_with_detached_flag() {
     disconnect_branch(&mut doc, &d2).unwrap();
     validate_invariants(&doc).unwrap();
 
-    let outline: Vec<(&str, usize, usize, usize, bool)> = project_outline(&doc)
+    let items = project_outline(&doc);
+    let outline: Vec<(&str, usize, usize, usize, bool)> = items
         .iter()
         .map(|i| {
             (
@@ -180,10 +182,8 @@ fn m2_br_06_duplicate_branch_inserts_clone_after_source_sibling() {
     validate_invariants(&doc).unwrap();
     assert_ne!(dup_a, a);
 
-    let outline: Vec<(&str, usize)> = project_outline(&doc)
-        .iter()
-        .map(|i| (i.text.as_str(), i.level))
-        .collect();
+    let items = project_outline(&doc);
+    let outline: Vec<(&str, usize)> = items.iter().map(|i| (i.text.as_str(), i.level)).collect();
     assert_eq!(
         outline,
         vec![
@@ -219,10 +219,8 @@ fn m2_br_07_cut_branch_returns_clipboard_payload_and_removes_source() {
     validate_invariants(&doc).unwrap();
     assert_ne!(pasted, a);
 
-    let outline: Vec<(&str, usize)> = project_outline(&doc)
-        .iter()
-        .map(|i| (i.text.as_str(), i.level))
-        .collect();
+    let items = project_outline(&doc);
+    let outline: Vec<(&str, usize)> = items.iter().map(|i| (i.text.as_str(), i.level)).collect();
     assert_eq!(
         outline,
         vec![("Root", 0), ("Dest", 1), ("Cut Me", 2), ("Child", 3)]

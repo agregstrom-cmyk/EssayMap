@@ -17,10 +17,8 @@ fn m2_edit_01_add_parent_wraps_attached_node_and_detached_root() {
     let wrapper = add_parent(&mut doc, &a, "Wrapper").unwrap();
     validate_invariants(&doc).unwrap();
 
-    let titles: Vec<(&str, usize)> = project_outline(&doc)
-        .iter()
-        .map(|i| (i.text.as_str(), i.level))
-        .collect();
+    let outline = project_outline(&doc);
+    let titles: Vec<(&str, usize)> = outline.iter().map(|i| (i.text.as_str(), i.level)).collect();
     assert_eq!(
         titles,
         vec![("Root", 0), ("Wrapper", 1), ("A", 2), ("A1", 3), ("B", 1),]
@@ -50,11 +48,8 @@ fn m2_edit_02_reorder_sibling_moves_up_down_and_reindexes_contiguously() {
 
     move_sibling_up(&mut doc, &b).unwrap();
     validate_invariants(&doc).unwrap();
-    let order1: Vec<&str> = project_outline(&doc)
-        .iter()
-        .skip(1)
-        .map(|i| i.text.as_str())
-        .collect();
+    let o1 = project_outline(&doc);
+    let order1: Vec<&str> = o1.iter().skip(1).map(|i| i.text.as_str()).collect();
     assert_eq!(order1, vec!["B", "A", "C"]);
 
     // Boundary no-op: moving first sibling up stays valid.
@@ -63,20 +58,14 @@ fn m2_edit_02_reorder_sibling_moves_up_down_and_reindexes_contiguously() {
 
     reorder_sibling(&mut doc, &b, 2).unwrap();
     validate_invariants(&doc).unwrap();
-    let order2: Vec<&str> = project_outline(&doc)
-        .iter()
-        .skip(1)
-        .map(|i| i.text.as_str())
-        .collect();
+    let o2 = project_outline(&doc);
+    let order2: Vec<&str> = o2.iter().skip(1).map(|i| i.text.as_str()).collect();
     assert_eq!(order2, vec!["A", "C", "B"]);
 
     move_sibling_down(&mut doc, &a).unwrap();
     validate_invariants(&doc).unwrap();
-    let order3: Vec<&str> = project_outline(&doc)
-        .iter()
-        .skip(1)
-        .map(|i| i.text.as_str())
-        .collect();
+    let o3 = project_outline(&doc);
+    let order3: Vec<&str> = o3.iter().skip(1).map(|i| i.text.as_str()).collect();
     assert_eq!(order3, vec!["C", "A", "B"]);
     assert!(!c.is_empty());
 }
@@ -92,10 +81,8 @@ fn m2_edit_03_promote_node_moves_subtree_up_one_level_after_former_parent() {
     promote_node(&mut doc, &p1).unwrap();
     validate_invariants(&doc).unwrap();
 
-    let outline: Vec<(&str, usize)> = project_outline(&doc)
-        .iter()
-        .map(|i| (i.text.as_str(), i.level))
-        .collect();
+    let items = project_outline(&doc);
+    let outline: Vec<(&str, usize)> = items.iter().map(|i| (i.text.as_str(), i.level)).collect();
     assert_eq!(
         outline,
         vec![
@@ -128,10 +115,8 @@ fn m2_edit_04_demote_node_makes_subtree_last_child_of_previous_sibling() {
     demote_node(&mut doc, &b).unwrap();
     validate_invariants(&doc).unwrap();
 
-    let outline: Vec<(&str, usize)> = project_outline(&doc)
-        .iter()
-        .map(|i| (i.text.as_str(), i.level))
-        .collect();
+    let items = project_outline(&doc);
+    let outline: Vec<(&str, usize)> = items.iter().map(|i| (i.text.as_str(), i.level)).collect();
     assert_eq!(
         outline,
         vec![("Root", 0), ("A", 1), ("A1", 2), ("B", 2), ("B1", 3),]
@@ -167,10 +152,8 @@ fn m2_edit_05_move_branch_reparents_subtree_and_prevents_cycles() {
     move_branch(&mut doc, &a, &b, 0).unwrap();
     validate_invariants(&doc).unwrap();
 
-    let outline: Vec<(&str, usize)> = project_outline(&doc)
-        .iter()
-        .map(|i| (i.text.as_str(), i.level))
-        .collect();
+    let items = project_outline(&doc);
+    let outline: Vec<(&str, usize)> = items.iter().map(|i| (i.text.as_str(), i.level)).collect();
     assert_eq!(
         outline,
         vec![("Root", 0), ("B", 1), ("A", 2), ("A1", 3), ("A2", 4)]
@@ -197,10 +180,8 @@ fn m2_edit_06_delete_subtree_removes_descendants_and_counts_descendants_accurate
     assert_eq!(removed, 4);
     validate_invariants(&doc).unwrap();
 
-    let outline: Vec<&str> = project_outline(&doc)
-        .iter()
-        .map(|i| i.text.as_str())
-        .collect();
+    let items = project_outline(&doc);
+    let outline: Vec<&str> = items.iter().map(|i| i.text.as_str()).collect();
     assert_eq!(outline, vec!["Root", "B"]);
 }
 
@@ -215,10 +196,8 @@ fn m2_edit_07_delete_node_only_reconnects_children_to_parent_or_detached_roots()
     delete_node_only(&mut doc, &a).unwrap();
     validate_invariants(&doc).unwrap();
 
-    let outline: Vec<(&str, usize)> = project_outline(&doc)
-        .iter()
-        .map(|i| (i.text.as_str(), i.level))
-        .collect();
+    let items = project_outline(&doc);
+    let outline: Vec<(&str, usize)> = items.iter().map(|i| (i.text.as_str(), i.level)).collect();
     assert_eq!(outline, vec![("Root", 0), ("A1", 1), ("A2", 1), ("B", 1)]);
 
     // Deleting a detached root only turns its children into detached roots (§7.5).
