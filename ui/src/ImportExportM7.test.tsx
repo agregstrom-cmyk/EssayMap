@@ -51,7 +51,7 @@ describe("M7-UI: Complete Export & Import Suite (DOCX, Markdown, OPML, PNG & Imp
     });
     render(<App ipc={createMockIpc({ exportDocx })} />);
 
-    await user.click(screen.getByRole("button", { name: /export options/i }));
+    await user.click(screen.getByRole("button", { name: /export map/i }));
     const dialog = screen.getByRole("dialog", { name: /export map/i });
 
     const formatSelect = within(dialog).getByRole("combobox", { name: /export format/i });
@@ -97,7 +97,7 @@ describe("M7-UI: Complete Export & Import Suite (DOCX, Markdown, OPML, PNG & Imp
     });
     render(<App ipc={createMockIpc({ exportDocx })} />);
 
-    await user.click(screen.getByRole("button", { name: /export options/i }));
+    await user.click(screen.getByRole("button", { name: /export map/i }));
     const dialog = screen.getByRole("dialog", { name: /export map/i });
     await user.click(within(dialog).getByRole("button", { name: /run export/i }));
 
@@ -116,7 +116,7 @@ describe("M7-UI: Complete Export & Import Suite (DOCX, Markdown, OPML, PNG & Imp
     });
     render(<App ipc={createMockIpc({ exportStructured })} />);
 
-    await user.click(screen.getByRole("button", { name: /export options/i }));
+    await user.click(screen.getByRole("button", { name: /export map/i }));
     const dialog = screen.getByRole("dialog", { name: /export map/i });
     const formatSelect = within(dialog).getByRole("combobox", { name: /export format/i });
 
@@ -142,7 +142,7 @@ describe("M7-UI: Complete Export & Import Suite (DOCX, Markdown, OPML, PNG & Imp
     });
     render(<App ipc={createMockIpc({ exportPng })} />);
 
-    await user.click(screen.getByRole("button", { name: /export options/i }));
+    await user.click(screen.getByRole("button", { name: /export map/i }));
     const dialog = screen.getByRole("dialog", { name: /export map/i });
 
     await user.selectOptions(
@@ -264,7 +264,7 @@ describe("M7-UI: Complete Export & Import Suite (DOCX, Markdown, OPML, PNG & Imp
     const { container } = render(<App ipc={createMockIpc()} />);
 
     // Audit Export modal (DOCX view and PNG view).
-    await user.click(screen.getByRole("button", { name: /export options/i }));
+    await user.click(screen.getByRole("button", { name: /export map/i }));
     const exportDialog = screen.getByRole("dialog", { name: /export map/i });
     expect((await runWcag22AaAudit(container)).violations).toEqual([]);
 

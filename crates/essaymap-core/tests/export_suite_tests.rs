@@ -8,10 +8,11 @@ use essaymap_core::export::markdown::{MarkdownExportOptions, MarkdownPreset, exp
 use essaymap_core::export::opml::{OpmlExportOptions, export_opml};
 use essaymap_core::export::png::{PngExportOptions, export_png_bytes};
 use essaymap_core::import::import_map_json;
+use essaymap_core::layout::set_node_collapsed;
 use essaymap_core::model::{
     AttachmentKind, MapDocument, NodeShape, NodeStyle, RichTextSpan, ViewState,
 };
-use essaymap_core::ops::{add_child, add_cross_link, disconnect_branch, set_collapsed};
+use essaymap_core::ops::{add_child, add_cross_link, disconnect_branch};
 use essaymap_core::package::{
     PackageLimits, SaveOptions, load_package_with_assets, save_package_with_assets,
 };
@@ -73,11 +74,11 @@ fn make_minimal_png() -> Vec<u8> {
 fn m7_docx_01_bullet_plan_and_selected_branch_presets_preserve_order_and_collapsed_nodes() {
     let mut doc = MapDocument::new_essay("Global Trade Essay");
     let root = doc.root_node_id.clone();
-    let b1 = add_child(&mut doc, &root, "Introduction").unwrap();
+    let _b1 = add_child(&mut doc, &root, "Introduction").unwrap();
     let b2 = add_child(&mut doc, &root, "Economic Impacts").unwrap();
     let b2_1 = add_child(&mut doc, &b2, "Supply Chains").unwrap();
     let _b2_2 = add_child(&mut doc, &b2_1, "Hidden Collapsed Detail").unwrap();
-    set_collapsed(&mut doc, &b2_1, true).unwrap();
+    set_node_collapsed(&mut doc, &b2_1, true).unwrap();
 
     // 1. BulletPlan preset: root is Title, children are genuine OOXML ListParagraph + numPr.
     let bullet_opts = FullDocxExportOptions {
@@ -237,7 +238,7 @@ fn m7_md_01_markdown_export_preserves_hierarchy_escaping_options_and_collapsed_n
     let _c2 = add_child(&mut doc, &c1, "Collapsed Subpoint").unwrap();
     let det = add_child(&mut doc, &root, "Detached Idea").unwrap();
     disconnect_branch(&mut doc, &det).unwrap();
-    set_collapsed(&mut doc, &c1, true).unwrap();
+    set_node_collapsed(&mut doc, &c1, true).unwrap();
     set_node_note_rich_text(
         &mut doc,
         &c1,
@@ -312,7 +313,7 @@ fn m7_png_01_png_export_scales_1x_2x_3x_respects_transparency_and_collapse_state
     let root = doc.root_node_id.clone();
     let c1 = add_child(&mut doc, &root, "Visible Branch").unwrap();
     let _hidden = add_child(&mut doc, &c1, "Hidden Child").unwrap();
-    set_collapsed(&mut doc, &c1, true).unwrap();
+    set_node_collapsed(&mut doc, &c1, true).unwrap();
 
     let (png_1x, report_1x) = export_png_bytes(
         &doc,

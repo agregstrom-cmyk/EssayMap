@@ -415,6 +415,20 @@ body {
   font-size: 0.85em;
 }
 
+.checkbox-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.export-report {
+  border-top: 1px solid var(--border-colour);
+  padding-top: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
 .essaymap-inspector.is-overlay {
   position: absolute;
   top: 0;
