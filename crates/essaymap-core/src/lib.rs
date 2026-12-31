@@ -3,10 +3,14 @@
 pub mod export;
 pub mod invariants;
 pub mod layout;
+pub mod library;
 pub mod model;
 pub mod ops;
 pub mod package;
 pub mod preferences;
 pub mod rich_content;
 pub mod schema;
+pub mod search;
 pub mod session;
+pub mod storage;
+pub mod versioning;

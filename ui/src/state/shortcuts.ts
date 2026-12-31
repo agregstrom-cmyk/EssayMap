@@ -16,7 +16,8 @@ export type ShortcutAction =
   | "redo"
   | "copy"
   | "cut"
-  | "paste";
+  | "paste"
+  | "find";
 
 export interface ShortcutBinding {
   action: ShortcutAction;
@@ -50,6 +51,7 @@ export const DEFAULT_SHORTCUTS: ShortcutBinding[] = [
   { action: "copy", context: "global", label: "Copy", keys: "Ctrl+C" },
   { action: "cut", context: "global", label: "Cut", keys: "Ctrl+X" },
   { action: "paste", context: "global", label: "Paste", keys: "Ctrl+V" },
+  { action: "find", context: "global", label: "Find", keys: "Ctrl+F" },
 ];
 
 export const CUSTOMISABLE_SHORTCUT_ACTIONS: ShortcutAction[] = [

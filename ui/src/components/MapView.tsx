@@ -26,6 +26,7 @@ export interface MapViewProps {
   editingNodeId: string | null;
   editDraft: string;
   focusRestoreTick: number;
+  suppressAutoFocus?: boolean;
   onSelectNode: (nodeId: string, multiSelect: boolean) => void;
   onStartEdit: (nodeId: string) => void;
   onEditDraftChange: (value: string) => void;
@@ -48,6 +49,7 @@ export function MapView({
   editingNodeId,
   editDraft,
   focusRestoreTick,
+  suppressAutoFocus = false,
   onSelectNode,
   onStartEdit,
   onEditDraftChange,
@@ -68,12 +70,15 @@ export function MapView({
   const dragSuppressClickRef = useRef<boolean>(false);
 
   useEffect(() => {
+    if (suppressAutoFocus) {
+      return;
+    }
     if (editingNodeId) {
       editInputRef.current?.focus();
     } else {
       nodeButtonRefs.current.get(selectedNodeId)?.focus();
     }
-  }, [editingNodeId, selectedNodeId, focusRestoreTick]);
+  }, [editingNodeId, selectedNodeId, focusRestoreTick, suppressAutoFocus]);
 
   const handleNodePointerDown = (
     event: ReactPointerEvent<HTMLButtonElement>,

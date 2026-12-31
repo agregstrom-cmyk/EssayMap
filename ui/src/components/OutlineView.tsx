@@ -13,6 +13,7 @@ export interface OutlineViewProps {
   editingNodeId: string | null;
   editDraft: string;
   focusRestoreTick: number;
+  suppressAutoFocus?: boolean;
   onSelectNode: (nodeId: string, multiSelect: boolean) => void;
   onStartEdit: (nodeId: string) => void;
   onEditDraftChange: (value: string) => void;
@@ -33,6 +34,7 @@ export function OutlineView({
   editingNodeId,
   editDraft,
   focusRestoreTick,
+  suppressAutoFocus = false,
   onSelectNode,
   onStartEdit,
   onEditDraftChange,
@@ -53,12 +55,15 @@ export function OutlineView({
   const editInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    if (suppressAutoFocus) {
+      return;
+    }
     if (editingNodeId) {
       editInputRef.current?.focus();
     } else {
       itemRefs.current.get(selectedNodeId)?.focus();
     }
-  }, [editingNodeId, selectedNodeId, focusRestoreTick]);
+  }, [editingNodeId, selectedNodeId, focusRestoreTick, suppressAutoFocus]);
 
   const handleItemKeyDown = (
     event: KeyboardEvent<HTMLLIElement>,
