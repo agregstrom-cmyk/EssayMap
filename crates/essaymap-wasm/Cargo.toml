@@ -9,6 +9,9 @@ description = "WebAssembly bindings exposing essaymap-core to the EssayMap offli
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false
+
 [dependencies]
 essaymap-core = { path = "../essaymap-core" }
 serde.workspace = true
