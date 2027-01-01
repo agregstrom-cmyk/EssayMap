@@ -148,8 +148,7 @@ pub mod facade {
                     serde_json::from_str(options_json)
                         .map_err(|e| format!("Invalid Markdown options JSON: {e}"))?
                 };
-                let (content, report) = export_markdown(&doc, &options)
-                    .map_err(|e| format!("Markdown export error: {e}"))?;
+                let (content, report) = export_markdown(&doc, &options);
                 Ok(TextExportPayload {
                     content,
                     warnings: report.warnings,

@@ -8,12 +8,12 @@ use essaymap_core::export::markdown::{MarkdownExportOptions, export_markdown};
 use essaymap_core::export::opml::{OpmlExportOptions, export_opml};
 use essaymap_core::export::png::{PngExportOptions, export_png_bytes};
 use essaymap_core::import::{import_indented_text, import_map_json, import_markdown, import_opml};
-use essaymap_core::model::{AttachmentKind, MapDocument, NodeAttachment};
+use essaymap_core::model::{AttachmentKind, MapDocument};
 use essaymap_core::ops::add_child;
 use essaymap_core::package::{
     PackageError, PackageLimits, load_package_from_bytes, save_package_to_bytes,
 };
-use essaymap_core::rich_content::add_node_attachment;
+use essaymap_core::rich_content::{AttachmentInput, add_node_attachment};
 use serde_json::Value;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
@@ -47,21 +47,22 @@ fn m9_core_01_package_to_and_from_bytes_roundtrips_document_metadata_and_prunes_
     let child_id = add_child(&mut doc, &root_id, "Evidence").expect("add child");
 
     let png_bytes = minimal_valid_png();
-    let asset_path = "assets/chart.png".to_string();
-    let att = NodeAttachment {
-        id: "att_1".to_string(),
-        kind: AttachmentKind::Image,
-        filename: "chart.png".to_string(),
-        asset_path: asset_path.clone(),
-        mime_type: "image/png".to_string(),
-        byte_size: png_bytes.len() as u64,
-        sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".to_string(),
-        alt_text: Some("CO2 trend chart".to_string()),
-    };
-    add_node_attachment(&mut doc, &child_id, att).expect("attach image");
+    let (att, stored_bytes) = add_node_attachment(
+        &mut doc,
+        &child_id,
+        AttachmentInput {
+            filename: "chart.png".to_string(),
+            mime_type: "image/png".to_string(),
+            kind: AttachmentKind::Image,
+            bytes: png_bytes.clone(),
+            alt_text: Some("CO2 trend chart".to_string()),
+        },
+    )
+    .expect("attach image");
+    let asset_path = att.asset_path.clone();
 
     let mut assets = BTreeMap::new();
-    assets.insert(asset_path.clone(), png_bytes.clone());
+    assets.insert(asset_path.clone(), stored_bytes);
     assets.insert("assets/orphan.png".to_string(), vec![1, 2, 3, 4]);
 
     let (zip_bytes, metadata) = save_package_to_bytes(&doc, &assets).expect("save to bytes");
@@ -135,39 +136,33 @@ fn m9_core_03_export_docx_to_bytes_produces_valid_word_ooxml_with_images_and_war
     let child_id = add_child(&mut doc, &root_id, "Steam Power").unwrap();
 
     let png_bytes = minimal_valid_png();
-    add_node_attachment(
+    let (att_ok, ok_bytes) = add_node_attachment(
         &mut doc,
         &child_id,
-        NodeAttachment {
-            id: "att_ok".to_string(),
-            kind: AttachmentKind::Image,
+        AttachmentInput {
             filename: "engine.png".to_string(),
-            asset_path: "assets/engine.png".to_string(),
             mime_type: "image/png".to_string(),
-            byte_size: png_bytes.len() as u64,
-            sha256: "0".repeat(64),
+            kind: AttachmentKind::Image,
+            bytes: png_bytes,
             alt_text: Some("Steam engine diagram".to_string()),
         },
     )
     .unwrap();
-    add_node_attachment(
+    let (_att_missing, _) = add_node_attachment(
         &mut doc,
         &child_id,
-        NodeAttachment {
-            id: "att_missing".to_string(),
-            kind: AttachmentKind::Image,
+        AttachmentInput {
             filename: "missing.png".to_string(),
-            asset_path: "assets/missing.png".to_string(),
             mime_type: "image/png".to_string(),
-            byte_size: 128,
-            sha256: "1".repeat(64),
+            kind: AttachmentKind::Image,
+            bytes: vec![1, 2, 3, 4],
             alt_text: Some("Missing figure".to_string()),
         },
     )
     .unwrap();
 
     let mut assets = BTreeMap::new();
-    assets.insert("assets/engine.png".to_string(), png_bytes);
+    assets.insert(att_ok.asset_path, ok_bytes);
 
     let opts = FullDocxExportOptions {
         preset: DocxPreset::EssayOutline,
@@ -197,7 +192,7 @@ fn m9_core_04_in_memory_markdown_opml_and_png_exports_succeed_without_disk() {
     let root_id = doc.root_node_id.clone();
     add_child(&mut doc, &root_id, "Accountability").unwrap();
 
-    let (md, md_report) = export_markdown(&doc, &MarkdownExportOptions::default()).unwrap();
+    let (md, md_report) = export_markdown(&doc, &MarkdownExportOptions::default());
     assert!(md.contains("# Ethics of AI"));
     assert!(md.contains("## Accountability"));
     assert_eq!(md_report.exported_nodes, 2);
