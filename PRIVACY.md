@@ -18,7 +18,7 @@ EssayMap is an **offline-first** Windows 11 desktop application and passes **no 
 
 ## 3. Data Stored Locally on Your Device
 
-All files created or managed by EssayMap stay strictly on your local Windows device under your control:
+All files created or managed by EssayMap stay strictly under your control:
 
 - **Mind map documents (`.essaymap`):** Saved in your chosen folder (defaulting to `Documents\EssayMap`).
 - **Local version history & crash recovery:** Stored locally in `%LOCALAPPDATA%\EssayMap\versions\` and deleted or managed solely by you.
