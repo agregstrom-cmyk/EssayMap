@@ -918,6 +918,14 @@ pub fn export_docx_with_assets(
     ))
 }
 
+pub fn export_docx_to_bytes(
+    doc: &MapDocument,
+    assets: &BTreeMap<String, Vec<u8>>,
+    options: &FullDocxExportOptions,
+) -> Result<(Vec<u8>, ExportReport), ExportError> {
+    export_docx_with_assets(doc, assets, options)
+}
+
 pub fn export_docx_bytes(
     doc: &MapDocument,
     options: &DocxExportOptions,

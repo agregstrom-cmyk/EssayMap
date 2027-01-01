@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::io::{Cursor, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -175,20 +175,10 @@ fn read_bounded<R: Read>(
     Ok(buf)
 }
 
-pub fn save_package(
-    doc: &MapDocument,
-    path: &Path,
-    options: &SaveOptions,
-) -> Result<PackageMetadata, PackageError> {
-    save_package_with_assets(doc, &BTreeMap::new(), path, options)
-}
-
-pub fn save_package_with_assets(
+pub fn save_package_to_bytes(
     doc: &MapDocument,
     assets: &BTreeMap<String, Vec<u8>>,
-    path: &Path,
-    options: &SaveOptions,
-) -> Result<PackageMetadata, PackageError> {
+) -> Result<(Vec<u8>, PackageMetadata), PackageError> {
     let map_json = doc
         .to_json_string_pretty()
         .map_err(SchemaValidationError::InvalidJson)?;
@@ -218,17 +208,9 @@ pub fn save_package_with_assets(
     let metadata_json =
         serde_json::to_string_pretty(&metadata).map_err(SchemaValidationError::InvalidJson)?;
 
-    if let Some(parent) = path.parent()
-        && !parent.as_os_str().is_empty()
+    let mut cursor = Cursor::new(Vec::new());
     {
-        fs::create_dir_all(parent)?;
-    }
-
-    let tmp_path = path.with_extension("essaymap.tmp");
-
-    let write_result: Result<(), PackageError> = (|| {
-        let tmp_file = File::create(&tmp_path)?;
-        let mut writer = ZipWriter::new(tmp_file);
+        let mut writer = ZipWriter::new(&mut cursor);
         let zip_opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
         writer.start_file("map.json", zip_opts)?;
@@ -246,8 +228,40 @@ pub fn save_package_with_assets(
             writer.write_all(bytes)?;
         }
 
-        let finished_file = writer.finish()?;
-        finished_file.sync_all()?;
+        writer.finish()?;
+    }
+
+    Ok((cursor.into_inner(), metadata))
+}
+
+pub fn save_package(
+    doc: &MapDocument,
+    path: &Path,
+    options: &SaveOptions,
+) -> Result<PackageMetadata, PackageError> {
+    save_package_with_assets(doc, &BTreeMap::new(), path, options)
+}
+
+pub fn save_package_with_assets(
+    doc: &MapDocument,
+    assets: &BTreeMap<String, Vec<u8>>,
+    path: &Path,
+    options: &SaveOptions,
+) -> Result<PackageMetadata, PackageError> {
+    let (zip_bytes, metadata) = save_package_to_bytes(doc, assets)?;
+
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+
+    let tmp_path = path.with_extension("essaymap.tmp");
+
+    let write_result: Result<(), PackageError> = (|| {
+        let mut tmp_file = File::create(&tmp_path)?;
+        tmp_file.write_all(&zip_bytes)?;
+        tmp_file.sync_all()?;
         Ok(())
     })();
 
@@ -275,6 +289,13 @@ pub fn save_package_with_assets(
     Ok(metadata)
 }
 
+pub fn load_package_from_bytes(
+    bytes: &[u8],
+    limits: &PackageLimits,
+) -> Result<LoadedPackageWithAssets, PackageError> {
+    load_package_from_reader(Cursor::new(bytes), limits)
+}
+
 pub fn load_package(path: &Path) -> Result<LoadedPackage, PackageError> {
     load_package_with_limits(path, &PackageLimits::default())
 }
@@ -295,7 +316,14 @@ pub fn load_package_with_assets(
     limits: &PackageLimits,
 ) -> Result<LoadedPackageWithAssets, PackageError> {
     let file = File::open(path)?;
-    let mut archive = ZipArchive::new(file)?;
+    load_package_from_reader(file, limits)
+}
+
+fn load_package_from_reader<R: Read + Seek>(
+    reader: R,
+    limits: &PackageLimits,
+) -> Result<LoadedPackageWithAssets, PackageError> {
+    let mut archive = ZipArchive::new(reader)?;
 
     if archive.len() > limits.max_entries {
         return Err(PackageError::ArchiveLimitExceeded {

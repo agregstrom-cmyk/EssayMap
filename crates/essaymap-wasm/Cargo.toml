@@ -1,0 +1,20 @@
+[package]
+name = "essaymap-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "WebAssembly bindings exposing essaymap-core to the EssayMap offline PWA."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false
+
+[dependencies]
+essaymap-core = { path = "../essaymap-core" }
+serde.workspace = true
+serde_json.workspace = true
+base64.workspace = true
+wasm-bindgen.workspace = true

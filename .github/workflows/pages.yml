@@ -1,0 +1,69 @@
+name: Deploy Offline PWA (GitHub Pages + Local Bundle)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-pwa:
+    name: Build Offline PWA + WebAssembly Bundle
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Install wasm-pack
+        uses: jetli/wasm-pack-action@v0.4.0
+        with:
+          version: "v0.13.1"
+      - name: Build essaymap-wasm (wasm32-unknown-unknown)
+        run: wasm-pack build crates/essaymap-wasm --target web --release --out-dir ../../ui/public/wasm-pkg
+      - name: Build EssayMap static offline PWA
+        run: |
+          npm --prefix ui ci
+          npm --prefix ui run build
+      - name: Package downloadable offline bundle for optional localhost preview
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "pwa-release" | Out-Null
+          Compress-Archive -Path "ui/dist/*" -DestinationPath "pwa-release/essaymap-pwa-dist.zip" -Force
+      - name: Upload downloadable offline bundle artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: essaymap-pwa-dist
+          path: pwa-release/essaymap-pwa-dist.zip
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload GitHub Pages artefact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ui/dist
+
+  deploy-pages:
+    name: Deploy to GitHub Pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build-pwa
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

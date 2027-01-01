@@ -1,4 +1,26 @@
 import { invoke } from "@tauri-apps/api/core";
+import { createWasmIpc } from "../pwa/wasmIpc";
+
+export interface SavePackagePayload {
+  docId: string;
+  title: string;
+  documentJson: string;
+  assetsBase64?: Record<string, string>;
+  saveAs?: boolean;
+}
+
+export interface SavePackageResult {
+  success: boolean;
+  filename?: string;
+  message: string;
+}
+
+export interface OpenedPackageResult {
+  filename: string;
+  documentJson: string;
+  metadataJson?: string;
+  assetsBase64?: Record<string, string>;
+}
 
 export interface ExportDocxPayload {
   title: string;
@@ -98,6 +120,9 @@ export interface EssayMapIpc {
   exportDocx: (payload: ExportDocxPayload) => Promise<ExportDocxResult>;
   exportStructured?: (payload: ExportStructuredPayload) => Promise<ExportDocxResult>;
   exportPng?: (payload: ExportPngPayload) => Promise<ExportDocxResult>;
+  savePackage?: (payload: SavePackagePayload) => Promise<SavePackageResult>;
+  openPackage?: () => Promise<OpenedPackageResult | null>;
+  openPackageBytes?: (filename: string, bytes: Uint8Array) => Promise<OpenedPackageResult>;
   openExternalUrl?: (url: string) => Promise<void>;
   autosaveMap?: (payload: AutosavePayload) => Promise<AutosaveResult>;
   listRecoveries?: () => Promise<RecoveryItem[]>;
@@ -119,7 +144,15 @@ function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
-export const defaultIpc: EssayMapIpc = {
+function isVitestRuntime(): boolean {
+  return (
+    typeof import.meta !== "undefined" &&
+    typeof (import.meta as { env?: { MODE?: string } }).env !== "undefined" &&
+    (import.meta as { env?: { MODE?: string } }).env?.MODE === "test"
+  );
+}
+
+const previewTestIpc: EssayMapIpc = {
   async exportDocx(payload: ExportDocxPayload): Promise<ExportDocxResult> {
     if (isTauriRuntime()) {
       return invoke<ExportDocxResult>("export_docx_default", {
@@ -204,3 +237,6 @@ export const defaultIpc: EssayMapIpc = {
     return [];
   },
 };
+
+export const defaultIpc: EssayMapIpc =
+  !isTauriRuntime() && !isVitestRuntime() ? createWasmIpc() : previewTestIpc;

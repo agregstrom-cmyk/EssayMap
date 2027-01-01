@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/essaymap-core",
+    "crates/essaymap-wasm",
     "src-tauri",
 ]
 
@@ -22,6 +23,8 @@ uuid = { version = "1", features = ["v4"] }
 time = { version = "0.3", features = ["formatting", "macros"] }
 sha2 = "0.10"
 png = "0.17"
+base64 = "0.22"
+wasm-bindgen = "0.2"
 tempfile = "3"
 
 [profile.release]

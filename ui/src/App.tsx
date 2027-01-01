@@ -9,6 +9,7 @@ import { MapView } from "./components/MapView";
 import { OutlineView } from "./components/OutlineView";
 import { VersionHistoryModal } from "./components/VersionHistoryModal";
 import { t } from "./i18n";
+import { registerLaunchQueueHandler } from "./pwa/fileIO";
 import {
   defaultIpc,
   type EssayMapIpc,
@@ -1241,6 +1242,52 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
     setActiveTabId(newId);
   }, []);
 
+  const handleSavePackage = useCallback(async () => {
+    if (!ipc.savePackage) {
+      setStatusMessage(t("statusBar.saved"));
+      return;
+    }
+    const rootNode = doc.nodes.find((n) => n.id === doc.rootNodeId);
+    const title = rootNode?.text ?? t("ribbon.defaultEssayTitle");
+    const res = await ipc.savePackage({
+      docId: activeTab.id,
+      title,
+      documentJson: JSON.stringify(doc),
+    });
+    setStatusMessage(res.message);
+  }, [activeTab.id, doc, ipc]);
+
+  const handleOpenPackage = useCallback(async () => {
+    if (!ipc.openPackage) {
+      return;
+    }
+    try {
+      const opened = await ipc.openPackage();
+      if (!opened) {
+        return;
+      }
+      const parsed = JSON.parse(opened.documentJson) as MapDocumentModel;
+      openDocumentInNewTab(parsed);
+      setStatusMessage(`Opened "${opened.filename}".`);
+    } catch {
+      setStatusMessage(t("errors.invalidDocument"));
+    }
+  }, [ipc, openDocumentInNewTab]);
+
+  // M9: Handle .essaymap files double-clicked in Windows Explorer when installed as an Edge PWA.
+  useEffect(() => {
+    if (!ipc.openPackageBytes) {
+      return;
+    }
+    registerLaunchQueueHandler((opened) => {
+      void ipc.openPackageBytes?.(opened.filename, opened.bytes).then((loaded) => {
+        const parsed = JSON.parse(loaded.documentJson) as MapDocumentModel;
+        openDocumentInNewTab(parsed);
+        setStatusMessage(`Opened "${loaded.filename}".`);
+      });
+    });
+  }, [ipc, openDocumentInNewTab]);
+
   const replaceActiveTabDocument = useCallback(
     (loadedDoc: MapDocumentModel, markClean: boolean) => {
       updateActiveTab((tab) => ({
@@ -1709,6 +1756,22 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
             onClick={() => setExportModalOpen(true)}
           >
             {t("ribbon.exportOptions")}
+          </button>
+          <button
+            type="button"
+            data-ribbon-group="file"
+            title={t("ribbon.openPackage")}
+            onClick={() => void handleOpenPackage()}
+          >
+            {t("ribbon.openPackage")}
+          </button>
+          <button
+            type="button"
+            data-ribbon-group="file"
+            title={t("ribbon.savePackage")}
+            onClick={() => void handleSavePackage()}
+          >
+            {t("ribbon.savePackage")}
           </button>
           <button
             type="button"

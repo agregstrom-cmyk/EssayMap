@@ -14,6 +14,8 @@
     "newMap": "New map",
     "openMap": "Open map",
     "saveMap": "Save",
+    "openPackage": "Open .essaymap",
+    "savePackage": "Save .essaymap",
     "addChild": "Add child",
     "addSibling": "Add sibling",
     "addParent": "Add parent",
