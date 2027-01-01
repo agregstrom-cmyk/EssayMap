@@ -95,3 +95,42 @@ fn m8_rel_02_verifies_licences_qa_checklists_and_signpath_release_workflow() {
     assert!(release_yml.contains("SignPath") || release_yml.contains("signpath"));
     assert!(release_yml.contains("nsis"));
 }
+
+#[test]
+fn m8_rel_03_verifies_signpath_policy_security_readme_and_two_stage_release_workflow() {
+    let root = workspace_root();
+
+    // 1. Mandatory SignPath Foundation Code Signing Policy.
+    let policy = fs::read_to_string(root.join("CODE_SIGNING.md"))
+        .expect("root CODE_SIGNING.md must exist for SignPath Foundation");
+    assert!(
+        policy.contains(
+            "Free code signing provided by SignPath.io, certificate by SignPath Foundation"
+        ),
+        "CODE_SIGNING.md must include the exact SignPath Foundation acknowledgement"
+    );
+    assert!(policy.contains("agregstrom-cmyk"));
+    assert!(policy.contains("essaymap.exe"));
+    assert!(policy.contains("GitHub Actions"));
+
+    // 2. Security vulnerability reporting policy.
+    let security =
+        fs::read_to_string(root.join("SECURITY.md")).expect("root SECURITY.md must exist");
+    assert!(security.contains("Security Policy"));
+    assert!(security.contains("offline"));
+
+    // 3. README links prominently to CODE_SIGNING.md and documents EssayMap.
+    let readme = fs::read_to_string(root.join("README.md")).expect("README.md must exist");
+    assert!(readme.contains("CODE_SIGNING.md"));
+    assert!(readme.contains("SignPath Foundation"));
+    assert!(readme.contains("MIT"));
+
+    // 4. Two-stage SignPath v3 release workflow (app binary + NSIS installer, artifact-id wiring).
+    let release_yml = fs::read_to_string(root.join(".github/workflows/release.yml"))
+        .expect(".github/workflows/release.yml must exist");
+    assert!(release_yml.contains("actions: read"));
+    assert!(release_yml.contains("--no-bundle"));
+    assert!(release_yml.contains("tauri.cmd bundle --bundles nsis"));
+    assert!(release_yml.contains("signpath/github-action-submit-signing-request@v3"));
+    assert!(release_yml.contains("outputs.artifact-id"));
+}

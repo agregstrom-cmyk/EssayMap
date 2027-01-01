@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   verify:
@@ -33,7 +34,7 @@ jobs:
       - run: npm --prefix ui run build
 
   build-and-sign:
-    name: Build Windows x64 Per-User NSIS Installer (SignPath Ready)
+    name: Build Windows x64 Per-User NSIS Installer (SignPath Two-Stage)
     runs-on: windows-latest
     needs: [verify]
     steps:
@@ -45,15 +46,99 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: ui/package-lock.json
-      - run: npm --prefix ui ci
-      - run: npm --prefix ui run build
-      - name: Build Windows x64 per-user NSIS installer
-        run: .\ui\node_modules\.bin\tauri.cmd build --bundles nsis
 
-      - name: Enforce footprint budgets (<= 100 MB installer, <= 250 MB binary)
+      - run: npm --prefix ui ci
+
+      - name: Check SignPath configuration
+        id: signpath-check
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORG_ID: ${{ secrets.SIGNPATH_ORG_ID }}
+        run: |
+          $enabled = (-not [string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN)) -and (-not [string]::IsNullOrWhiteSpace($env:SIGNPATH_ORG_ID))
+          Write-Output "SignPath signing enabled: $enabled"
+          "enabled=$($enabled.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      # Stage 1: Build raw executable without bundling so essaymap.exe can be signed prior to NSIS packaging.
+      - name: Build Windows x64 executable (no bundle)
         shell: pwsh
         run: |
-          $installer = Get-ChildItem -Path "target/release/bundle/nsis" -Filter "*-setup.exe" | Select-Object -First 1
+          .\ui\node_modules\.bin\tauri.cmd build --no-bundle --ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload unsigned essaymap.exe for SignPath provenance
+        id: upload-unsigned-exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-essaymap-exe
+          path: target/release/essaymap.exe
+          if-no-files-found: error
+
+      - name: Submit essaymap.exe to SignPath.io (Stage 1)
+        if: ${{ steps.signpath-check.outputs.enabled == 'true' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORG_ID }}
+          project-slug: ${{ secrets.SIGNPATH_PROJECT_SLUG || 'EssayMap' }}
+          signing-policy-slug: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.upload-unsigned-exe.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-exe
+
+      - name: Replace target/release/essaymap.exe with signed binary
+        if: ${{ steps.signpath-check.outputs.enabled == 'true' }}
+        shell: pwsh
+        run: |
+          $signed = Get-ChildItem -Path "signed-exe" -Recurse -Filter "essaymap.exe" | Select-Object -First 1
+          if (-not $signed) { throw "Signed essaymap.exe not found in signed-exe/" }
+          Copy-Item -Path $signed.FullName -Destination "target/release/essaymap.exe" -Force
+
+      # Stage 2: Bundle the (signed or unsigned) executable into the per-user NSIS installer without recompiling.
+      - name: Bundle Windows x64 per-user NSIS installer
+        shell: pwsh
+        run: |
+          $help = & .\ui\node_modules\.bin\tauri.cmd bundle --help 2>&1 | Out-String
+          if ($help -match "--no-binary-patching") {
+            .\ui\node_modules\.bin\tauri.cmd bundle --bundles nsis --ci --no-binary-patching
+          } else {
+            .\ui\node_modules\.bin\tauri.cmd bundle --bundles nsis --ci
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload unsigned NSIS installer for SignPath provenance
+        id: upload-unsigned-installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-nsis-installer
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+      - name: Submit NSIS installer to SignPath.io (Stage 2)
+        if: ${{ steps.signpath-check.outputs.enabled == 'true' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORG_ID }}
+          project-slug: ${{ secrets.SIGNPATH_PROJECT_SLUG || 'EssayMap' }}
+          signing-policy-slug: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.upload-unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-installer
+
+      - name: Assemble release bundle and enforce footprint budgets
+        shell: pwsh
+        env:
+          SIGNPATH_ENABLED: ${{ steps.signpath-check.outputs.enabled }}
+        run: |
+          New-Item -ItemType Directory -Force -Path "release-artifacts" | Out-Null
+          if ($env:SIGNPATH_ENABLED -eq "true") {
+            $installer = Get-ChildItem -Path "signed-installer" -Recurse -Filter "*-setup.exe" | Select-Object -First 1
+          } else {
+            $installer = Get-ChildItem -Path "target/release/bundle/nsis" -Filter "*-setup.exe" | Select-Object -First 1
+          }
+          if (-not $installer) { throw "NSIS installer *-setup.exe not found" }
           $exe = Get-Item "target/release/essaymap.exe"
           $installerMb = [math]::Round($installer.Length / 1MB, 2)
           $installedMb = [math]::Round($exe.Length / 1MB, 2)
@@ -62,33 +147,11 @@ jobs:
           if ($installerMb -gt 100) { throw "Installer exceeds 100 MB budget" }
           if ($installedMb -gt 250) { throw "Installed binary exceeds 250 MB budget" }
 
-      - name: Package unsigned artifacts for SignPath.io OSS signing
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path "release-artifacts" | Out-Null
-          Copy-Item "target/release/bundle/nsis/*-setup.exe" "release-artifacts/"
+          Copy-Item $installer.FullName "release-artifacts/"
           Copy-Item "LICENSE" "release-artifacts/"
           Copy-Item "THIRD_PARTY_NOTICES.md" "release-artifacts/"
-          Compress-Archive -Path "release-artifacts/*-setup.exe" -DestinationPath "release-artifacts/unsigned-installer.zip" -Force
+          Copy-Item "CODE_SIGNING.md" "release-artifacts/"
 
-      - name: Submit to SignPath.io (when SIGNPATH_API_TOKEN secret is configured)
-        if: ${{ env.SIGNPATH_ENABLED == 'true' }}
-        env:
-          SIGNPATH_ENABLED: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
-          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
-        uses: SignPath/github-action-submit-signing-request@v2
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ secrets.SIGNPATH_ORG_ID }}
-          project-slug: ${{ secrets.SIGNPATH_PROJECT_SLUG || 'EssayMap' }}
-          signing-policy-slug: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
-          github-artifact-id: unsigned-installer
-          wait-for-completion: true
-          output-artifact-directory: release-artifacts/signed
-
-      - name: Generate SHA-256 checksums
-        shell: pwsh
-        run: |
           Get-ChildItem -Path "release-artifacts" -Filter "*.exe" | ForEach-Object {
             $hash = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLower()
             "$hash  $($_.Name)"
@@ -99,3 +162,33 @@ jobs:
         with:
           name: essaymap-windows-x64-installer
           path: release-artifacts/
+
+      - name: Publish GitHub Release for version tags
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGNPATH_ENABLED: ${{ steps.signpath-check.outputs.enabled }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          $isPrerelease = $env:TAG_NAME -match "-"
+          $signingNote = if ($env:SIGNPATH_ENABLED -eq "true") {
+            "Signed via SignPath.io with a certificate provided by SignPath Foundation. See CODE_SIGNING.md for details."
+          } else {
+            "Unsigned release candidate (SignPath Foundation open-source code signing application in progress). Verify downloads using SHA256SUMS.txt."
+          }
+          $notes = @"
+          ## EssayMap $env:TAG_NAME (Windows 11 x64)
+
+          $signingNote
+
+          ### Included Files
+          - Per-user Windows 11 x64 NSIS installer (`*-setup.exe`, no administrator privileges required)
+          - `SHA256SUMS.txt` checksums
+          - `LICENSE`, `THIRD_PARTY_NOTICES.md`, and `CODE_SIGNING.md`
+          "@
+          $files = Get-ChildItem -Path "release-artifacts" -File | ForEach-Object { $_.FullName }
+          $ghArgs = @("release", "create", $env:TAG_NAME, "--title", "EssayMap $env:TAG_NAME", "--notes", $notes)
+          if ($isPrerelease) { $ghArgs += "--prerelease" }
+          & gh @ghArgs @files
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
