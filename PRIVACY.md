@@ -16,7 +16,7 @@ EssayMap is an **offline-first** Windows 11 desktop application and passes **no 
 - **No automatic update checks or background network calls:** The Tauri v2 capability manifest grants no HTTP or remote-fetch permissions, and the WebView2 Content Security Policy enforces `default-src 'self'`.
 - **No third-party tracking SDKs or advertising libraries.**
 
-## 3. Data Stored Locally on Your Device
+## 3. Data Stored in local location of your choice.
 
 All files created or managed by EssayMap stay strictly under your control:
 
