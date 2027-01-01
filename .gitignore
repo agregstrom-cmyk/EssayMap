@@ -6,6 +6,7 @@
 # Node / Frontend
 node_modules/
 ui/dist/
+ui/public/wasm-pkg/
 *.log
 
 # OS & Editors

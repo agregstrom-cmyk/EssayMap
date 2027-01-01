@@ -18,5 +18,11 @@ time.workspace = true
 sha2.workspace = true
 png.workspace = true
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+uuid = { version = "1", features = ["v4", "js"] }
+time = { version = "0.3", features = ["formatting", "macros", "wasm-bindgen"] }
+getrandom_03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
+getrandom_04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+
 [dev-dependencies]
 tempfile.workspace = true

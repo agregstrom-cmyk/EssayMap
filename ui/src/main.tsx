@@ -1,7 +1,15 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { registerServiceWorker } from "./pwa/registerSw";
 import "./styles.css";
+
+const isProd = Boolean(
+  (import.meta as { env?: { PROD?: boolean } }).env?.PROD,
+);
+if (isProd) {
+  void registerServiceWorker();
+}
 
 const rootElement = document.getElementById("root");
 if (rootElement) {
