@@ -1,6 +1,8 @@
 # Code Signing Policy
 
-Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+
+([SignPath.io](https://signpath.io/) | [SignPath Foundation](https://signpath.org/))
 
 This policy covers the official Windows 11 64-bit (`x64`) binaries and installers published for **EssayMap** on [GitHub Releases](https://github.com/agregstrom-cmyk/EssayMap/releases).
 
