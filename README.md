@@ -12,11 +12,11 @@ Built with **Tauri v2**, **Rust** (`essaymap-core`), and **React 19 / TypeScript
 - **Rich Notes & Attachments:** Portable rich-text node notes with validated hyperlinks, curated 16-icon node set, tags, and non-inline image attachments opened in an accessible lightbox modal.
 - **Safe Offline Storage:** Portable `.essaymap` ZIP archive format, atomic live autosave, crash recovery, deduplicated local version history, detached branches (*Unlinked ideas*), and full-text Map Library search — with **zero telemetry and no cloud accounts**.
 
-## Code Signing
+## Code signing policy
 
-Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
 
-See our full **[Code Signing Policy](CODE_SIGNING.md)** for details on signed release artefacts, GitHub Actions build provenance, and maintainer roles.
+See our full **[Code signing policy](CODE_SIGNING.md)** for details on signed release artefacts, GitHub Actions build provenance, maintainer roles, and our **[Privacy Policy](PRIVACY.md)** (no personal data required; strictly offline with zero data sent to external services).
 
 ## Development & Verification
 
@@ -37,7 +37,8 @@ npm --prefix ui run build
 
 ## Documentation
 
-- [Code Signing Policy](CODE_SIGNING.md)
+- [Code signing policy](CODE_SIGNING.md)
+- [Privacy Policy](PRIVACY.md)
 - [Security Policy](SECURITY.md)
 - [Windows Packaging & SignPath Setup Guide](docs/RELEASE_AND_SIGNING.md)
 - [Manual Accessibility & Word 2021+ QA Checklist](docs/QA_CHECKLIST_ACCESSIBILITY_AND_WORD.md)

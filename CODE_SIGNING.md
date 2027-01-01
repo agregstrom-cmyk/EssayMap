@@ -52,5 +52,5 @@ All code changes are committed through pull requests and verified by automated C
 
 ## 5. Privacy & Security
 
-- **Offline & Zero Telemetry:** EssayMap is strictly offline with zero telemetry, analytics, crash-reporting uploads, or outbound network permissions (`default-src 'self'`).
+- **Privacy Policy:** See [`PRIVACY.md`](PRIVACY.md). This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. EssayMap requires no personal data to use and passes no data out to external services (`default-src 'self'`, zero telemetry).
 - **Vulnerability Reporting:** See [`SECURITY.md`](SECURITY.md) for instructions on reporting security issues.

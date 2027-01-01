@@ -113,15 +113,28 @@ fn m8_rel_03_verifies_signpath_policy_security_readme_and_two_stage_release_work
     assert!(policy.contains("essaymap.exe"));
     assert!(policy.contains("GitHub Actions"));
 
-    // 2. Security vulnerability reporting policy.
+    // 2. Privacy policy: zero personal data, zero outbound transfers, verbatim SignPath statement.
+    let privacy = fs::read_to_string(root.join("PRIVACY.md")).expect("root PRIVACY.md must exist");
+    assert!(
+        privacy.contains(
+            "This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it."
+        ),
+        "PRIVACY.md must include the verbatim SignPath Foundation privacy statement"
+    );
+    assert!(privacy.contains("no personal data"));
+    assert!(policy.contains("PRIVACY.md"));
+
+    // 3. Security vulnerability reporting policy.
     let security =
         fs::read_to_string(root.join("SECURITY.md")).expect("root SECURITY.md must exist");
     assert!(security.contains("Security Policy"));
     assert!(security.contains("offline"));
 
-    // 3. README links prominently to CODE_SIGNING.md and documents EssayMap.
+    // 4. README uses exact "Code signing policy" heading and links CODE_SIGNING.md & PRIVACY.md.
     let readme = fs::read_to_string(root.join("README.md")).expect("README.md must exist");
+    assert!(readme.contains("## Code signing policy"));
     assert!(readme.contains("CODE_SIGNING.md"));
+    assert!(readme.contains("PRIVACY.md"));
     assert!(readme.contains("SignPath Foundation"));
     assert!(readme.contains("MIT"));
 

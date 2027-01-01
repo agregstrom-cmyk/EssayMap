@@ -151,6 +151,7 @@ jobs:
           Copy-Item "LICENSE" "release-artifacts/"
           Copy-Item "THIRD_PARTY_NOTICES.md" "release-artifacts/"
           Copy-Item "CODE_SIGNING.md" "release-artifacts/"
+          Copy-Item "PRIVACY.md" "release-artifacts/"
 
           Get-ChildItem -Path "release-artifacts" -Filter "*.exe" | ForEach-Object {
             $hash = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLower()
@@ -173,9 +174,9 @@ jobs:
         run: |
           $isPrerelease = $env:TAG_NAME -match "-"
           $signingNote = if ($env:SIGNPATH_ENABLED -eq "true") {
-            "Signed via SignPath.io with a certificate provided by SignPath Foundation. See CODE_SIGNING.md for details."
+            "Free code signing provided by SignPath.io, certificate by SignPath Foundation. See our [Code signing policy](https://github.com/agregstrom-cmyk/EssayMap/blob/main/CODE_SIGNING.md) and [Privacy Policy](https://github.com/agregstrom-cmyk/EssayMap/blob/main/PRIVACY.md)."
           } else {
-            "Unsigned release candidate (SignPath Foundation open-source code signing application in progress). Verify downloads using SHA256SUMS.txt."
+            "Unsigned release candidate (SignPath Foundation open-source code signing application in progress). See our [Code signing policy](https://github.com/agregstrom-cmyk/EssayMap/blob/main/CODE_SIGNING.md) and [Privacy Policy](https://github.com/agregstrom-cmyk/EssayMap/blob/main/PRIVACY.md). Verify downloads using SHA256SUMS.txt."
           }
           $notes = @"
           ## EssayMap $env:TAG_NAME (Windows 11 x64)
@@ -185,7 +186,7 @@ jobs:
           ### Included Files
           - Per-user Windows 11 x64 NSIS installer (`*-setup.exe`, no administrator privileges required)
           - `SHA256SUMS.txt` checksums
-          - `LICENSE`, `THIRD_PARTY_NOTICES.md`, and `CODE_SIGNING.md`
+          - `LICENSE`, `THIRD_PARTY_NOTICES.md`, `CODE_SIGNING.md`, and `PRIVACY.md`
           "@
           $files = Get-ChildItem -Path "release-artifacts" -File | ForEach-Object { $_.FullName }
           $ghArgs = @("release", "create", $env:TAG_NAME, "--title", "EssayMap $env:TAG_NAME", "--notes", $notes)
