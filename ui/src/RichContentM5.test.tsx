@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { EssayMapIpc } from "./ipc/client";
 import { runWcag22AaAudit } from "./test/setup";
+import { clickRibbon } from "./test/ribbonHelper";
 
 function createMockIpc(): EssayMapIpc & { openExternalUrl: ReturnType<typeof vi.fn> } {
   return {
@@ -51,7 +52,7 @@ describe("M5-UI: Rich-Text Notes, Hyperlinks, Node Styling, Curated 16 Icons, Ta
     expect(preview.querySelector("em")).toHaveTextContent("Key thesis evidence");
 
     // Switch to Outline View -> root item announces "Has notes".
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
+    await clickRibbon(user, "View", /switch view/i);
     const mainTree = screen.getByRole("tree", { name: /outline view/i });
     expect(within(mainTree).getAllByRole("treeitem")[0]).toHaveTextContent(/Has notes/i);
   });
@@ -133,12 +134,12 @@ describe("M5-UI: Rich-Text Notes, Hyperlinks, Node Styling, Curated 16 Icons, Ta
     expect(rootBtn).toHaveTextContent(/evidence \/ data/i);
 
     // Outline View also announces the curated icon label.
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
+    await clickRibbon(user, "View", /switch view/i);
     expect(screen.getByRole("treeitem", { selected: true })).toHaveTextContent(/evidence \/ data/i);
 
     // Clear icon back to None.
     await user.selectOptions(iconSelect, "");
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
+    await clickRibbon(user, "View", /switch view/i);
     const updatedRoot = within(screen.getByTestId("map-view-canvas")).getByRole("button", {
       name: /untitled essay/i,
     });

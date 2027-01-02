@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { EssayMapIpc } from "./ipc/client";
 import { runWcag22AaAudit } from "./test/setup";
+import { clickRibbon } from "./test/ribbonHelper";
 
 function createMockIpc(): EssayMapIpc {
   return {
@@ -24,7 +25,7 @@ describe("M1-UI: Synchronised Radial Map View & Outline View Vertical Slice", ()
     expect(within(main).getByTestId("map-view-canvas")).toBeInTheDocument();
     expect(screen.getByRole("contentinfo")).toHaveTextContent(/map view/i);
 
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
+    await clickRibbon(user, "View", /switch view/i);
     expect(within(main).getByRole("tree")).toBeInTheDocument();
     expect(screen.getByRole("contentinfo")).toHaveTextContent(/outline view/i);
 
@@ -47,12 +48,12 @@ describe("M1-UI: Synchronised Radial Map View & Outline View Vertical Slice", ()
     const selectedId = selectedInMap.getAttribute("data-node-id");
     expect(selectedId).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
+    await clickRibbon(user, "View", /switch view/i);
     const selectedInOutline = screen.getByRole("treeitem", { selected: true });
     expect(selectedInOutline.getAttribute("data-node-id")).toBe(selectedId);
 
     // Switch back to Map View and verify same node remains selected.
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
+    await clickRibbon(user, "View", /switch view/i);
     const reselectedInMap = within(screen.getByTestId("map-view-canvas")).getByRole("button", {
       pressed: true,
     });
@@ -86,7 +87,7 @@ describe("M1-UI: Synchronised Radial Map View & Outline View Vertical Slice", ()
     await user.type(siblingInput, "Policy incentives matter{Enter}");
 
     // Switch to Outline View and confirm both nodes appear in order.
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
+    await clickRibbon(user, "View", /switch view/i);
     const items = screen.getAllByRole("treeitem");
     expect(items.map((el) => el.textContent)).toEqual(
       expect.arrayContaining([
@@ -107,7 +108,7 @@ describe("M1-UI: Synchronised Radial Map View & Outline View Vertical Slice", ()
     await user.keyboard("{Tab}");
     await user.keyboard("{Enter}");
 
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
+    await clickRibbon(user, "View", /switch view/i);
     const tree = screen.getByRole("tree");
     const items = within(tree).getAllByRole("treeitem");
     expect(items.length).toBe(3);
@@ -130,7 +131,7 @@ describe("M1-UI: Synchronised Radial Map View & Outline View Vertical Slice", ()
     const ipc = createMockIpc();
     render(<App ipc={ipc} />);
 
-    await user.click(screen.getByRole("button", { name: /export to word/i }));
+    await clickRibbon(user, "Export", /export to word/i);
     expect(ipc.exportDocx).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("status")).toHaveTextContent(/exported essay\.docx successfully/i);
   });
@@ -142,7 +143,7 @@ describe("M1-UI: Synchronised Radial Map View & Outline View Vertical Slice", ()
     const mapAudit = await runWcag22AaAudit(container);
     expect(mapAudit.violations).toEqual([]);
 
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
+    await clickRibbon(user, "View", /switch view/i);
     const outlineAudit = await runWcag22AaAudit(container);
     expect(outlineAudit.violations).toEqual([]);
   });

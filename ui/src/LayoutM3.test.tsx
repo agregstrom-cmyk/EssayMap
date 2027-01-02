@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { EssayMapIpc } from "./ipc/client";
 import { runWcag22AaAudit } from "./test/setup";
+import { clickRibbon, openRibbonTab } from "./test/ribbonHelper";
 
 function createMockIpc(): EssayMapIpc {
   return {
@@ -43,6 +44,7 @@ describe("M3-UI: Radial Auto-Layout, Rigid Subtree Drag, Nudge, Collapse & Viewp
     const statusBar = screen.getByRole("contentinfo");
     expect(statusBar).toHaveTextContent(/zoom 100%/i);
 
+    await openRibbonTab(user, "View");
     await user.click(screen.getByRole("button", { name: /zoom in/i }));
     expect(statusBar).toHaveTextContent(/zoom 110%/i);
 
@@ -84,13 +86,15 @@ describe("M3-UI: Radial Auto-Layout, Rigid Subtree Drag, Nudge, Collapse & Viewp
       }),
     ).toBeInTheDocument();
 
-    // Outline View still retains all 4 nodes.
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
-    expect(screen.getAllByRole("treeitem")).toHaveLength(4);
+    // Outline View reflects collapsed branch (+2 badge, 2 visible treeitems) while preserving all 4 nodes.
+    await clickRibbon(user, "View", /switch view/i);
+    expect(screen.getAllByRole("treeitem")).toHaveLength(2);
+    expect(screen.getAllByRole("treeitem")[1]).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("contentinfo")).toHaveTextContent(/4 nodes/i);
 
     // Switch back and expand.
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
-    await user.click(screen.getByRole("button", { name: /expand branch/i }));
+    await clickRibbon(user, "View", /switch view/i);
+    await clickRibbon(user, "View", /expand branch/i);
     expect(
       within(screen.getByTestId("map-view-canvas")).getByRole("button", { name: /Detail A/ }),
     ).toBeInTheDocument();
@@ -221,7 +225,7 @@ describe("M3-UI: Radial Auto-Layout, Rigid Subtree Drag, Nudge, Collapse & Viewp
     fireEvent.pointerUp(window, { clientX: 250, clientY: 220, pointerId: 1 });
     expect(movedBtn).toHaveAttribute("data-layout-mode", "manual");
 
-    await user.click(screen.getByRole("button", { name: /organise layout/i }));
+    await clickRibbon(user, "View", /organise layout/i);
     const dialog = screen.getByRole("dialog", { name: /organise layout/i });
 
     // Cancel keeps manual mode.
@@ -229,7 +233,7 @@ describe("M3-UI: Radial Auto-Layout, Rigid Subtree Drag, Nudge, Collapse & Viewp
     expect(movedBtn).toHaveAttribute("data-layout-mode", "manual");
 
     // Confirm resets to automatic; Ctrl+Z restores manual.
-    await user.click(screen.getByRole("button", { name: /organise layout/i }));
+    await clickRibbon(user, "View", /organise layout/i);
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /confirm/i }));
     expect(
       within(screen.getByTestId("map-view-canvas")).getByRole("button", { name: /Moved Node/ }),
@@ -251,6 +255,7 @@ describe("M3-UI: Radial Auto-Layout, Rigid Subtree Drag, Nudge, Collapse & Viewp
     rootBtn.focus();
     await addAndNameNode(user, "{Tab}", "Deep Node");
 
+    await openRibbonTab(user, "View");
     await user.click(screen.getByRole("button", { name: /focus selected/i }));
     await user.click(screen.getByRole("button", { name: /centre map/i }));
 
@@ -275,6 +280,7 @@ describe("M3-UI: Radial Auto-Layout, Rigid Subtree Drag, Nudge, Collapse & Viewp
     fireEvent.pointerMove(window, { clientX: 190, clientY: 140, pointerId: 1 });
     fireEvent.pointerUp(window, { clientX: 190, clientY: 140, pointerId: 1 });
 
+    await openRibbonTab(user, "View");
     await user.click(screen.getByRole("button", { name: /zoom in/i }));
     await user.click(screen.getByRole("button", { name: /zoom in/i }));
     const posBefore = getWrapperPosition(pinnedBtn);
@@ -300,7 +306,7 @@ describe("M3-UI: Radial Auto-Layout, Rigid Subtree Drag, Nudge, Collapse & Viewp
     await user.click(screen.getByRole("button", { name: /collapse branch/i }));
     expect((await runWcag22AaAudit(container)).violations).toEqual([]);
 
-    await user.click(screen.getByRole("button", { name: /organise layout/i }));
+    await clickRibbon(user, "View", /organise layout/i);
     expect((await runWcag22AaAudit(container)).violations).toEqual([]);
   });
 });

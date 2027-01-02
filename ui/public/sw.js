@@ -1,5 +1,5 @@
 // EssayMap strictly same-origin offline Service Worker (zero external network traffic).
-const CACHE_NAME = "essaymap-offline-v1";
+const CACHE_NAME = "essaymap-offline-v1.0.1";
 const PRECACHE_URLS = [
   "./",
   "./index.html",

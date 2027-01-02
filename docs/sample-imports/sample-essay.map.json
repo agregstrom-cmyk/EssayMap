@@ -1,0 +1,50 @@
+{
+  "format": "essaymap",
+  "version": 1,
+  "rootNodeId": "n_root",
+  "detachedRootIds": ["n_det"],
+  "nodes": [
+    {
+      "id": "n_root",
+      "text": "Sample Essay Map",
+      "position": { "x": 0, "y": 0 },
+      "layoutMode": "automatic",
+      "note": "Primary thesis statement for manual QA testing."
+    },
+    {
+      "id": "n_intro",
+      "text": "Introduction",
+      "position": null,
+      "layoutMode": "automatic"
+    },
+    {
+      "id": "n_body",
+      "text": "Core Evidence",
+      "position": null,
+      "layoutMode": "automatic",
+      "tags": ["evidence", "key-point"]
+    },
+    {
+      "id": "n_conc",
+      "text": "Conclusion",
+      "position": null,
+      "layoutMode": "automatic"
+    },
+    {
+      "id": "n_det",
+      "text": "Unlinked Reading Note",
+      "position": null,
+      "layoutMode": "automatic"
+    }
+  ],
+  "edges": [
+    { "id": "e_1", "type": "child", "source": "n_root", "target": "n_intro", "order": 0 },
+    { "id": "e_2", "type": "child", "source": "n_root", "target": "n_body", "order": 1 },
+    { "id": "e_3", "type": "child", "source": "n_root", "target": "n_conc", "order": 2 }
+  ],
+  "view": {
+    "zoom": 1,
+    "viewport": { "x": 0, "y": 0 },
+    "collapsedNodeIds": []
+  }
+}

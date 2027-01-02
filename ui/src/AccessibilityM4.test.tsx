@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { EssayMapIpc } from "./ipc/client";
 import { runWcag22AaAudit } from "./test/setup";
+import { clickRibbon, openRibbonTab } from "./test/ribbonHelper";
 
 function createMockIpc(): EssayMapIpc {
   return {
@@ -36,7 +37,7 @@ describe("M4-A11Y: Themes, OpenDyslexic, 200% Text Enlargement, Shortcut Customi
     const shell = container.querySelector(".essaymap-shell") as HTMLElement;
     expect(shell).toHaveAttribute("data-theme", "light");
 
-    await user.click(screen.getByRole("button", { name: /options/i }));
+    await clickRibbon(user, "File", /options/i);
     const dialog = screen.getByRole("dialog", { name: /application options/i });
     const themeSelect = within(dialog).getByRole("combobox", { name: /colour theme/i });
 
@@ -44,7 +45,7 @@ describe("M4-A11Y: Themes, OpenDyslexic, 200% Text Enlargement, Shortcut Customi
     await user.click(within(dialog).getByRole("button", { name: /confirm/i }));
     expect(shell).toHaveAttribute("data-theme", "dark");
 
-    await user.click(screen.getByRole("button", { name: /options/i }));
+    await clickRibbon(user, "File", /options/i);
     const dialog2 = screen.getByRole("dialog", { name: /application options/i });
     await user.selectOptions(
       within(dialog2).getByRole("combobox", { name: /colour theme/i }),
@@ -59,7 +60,7 @@ describe("M4-A11Y: Themes, OpenDyslexic, 200% Text Enlargement, Shortcut Customi
     const { container } = render(<App ipc={createMockIpc()} />);
     const shell = container.querySelector(".essaymap-shell") as HTMLElement;
 
-    await user.click(screen.getByRole("button", { name: /options/i }));
+    await clickRibbon(user, "File", /options/i);
     const dialog = screen.getByRole("dialog", { name: /application options/i });
     await user.selectOptions(
       within(dialog).getByRole("combobox", { name: /content font/i }),
@@ -83,7 +84,7 @@ describe("M4-A11Y: Themes, OpenDyslexic, 200% Text Enlargement, Shortcut Customi
     const user = userEvent.setup();
     render(<App ipc={createMockIpc()} />);
 
-    await user.click(screen.getByRole("button", { name: /options/i }));
+    await clickRibbon(user, "File", /options/i);
     const dialog = screen.getByRole("dialog", { name: /application options/i });
 
     // Attempt conflicting rebind: set Toggle View to Ctrl+N (already used by New map).
@@ -130,7 +131,7 @@ describe("M4-A11Y: Themes, OpenDyslexic, 200% Text Enlargement, Shortcut Customi
     await user.keyboard("{Tab}");
     await user.keyboard("{Control>}{Shift>}D{/Shift}{/Control}");
 
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
+    await clickRibbon(user, "View", /switch view/i);
     const mainTree = screen.getByRole("tree", { name: /outline view/i });
     const mainItems = within(mainTree).getAllByRole("treeitem");
     expect(mainItems[1]).toHaveTextContent(/Level 2, item 1 of 1/i);
@@ -163,7 +164,8 @@ describe("M4-A11Y: Themes, OpenDyslexic, 200% Text Enlargement, Shortcut Customi
     await user.keyboard("{Tab}");
     expect(screen.getAllByRole("treeitem")[2]).toHaveAttribute("aria-level", "3");
 
-    // Export DOCX via keyboard shortcut Ctrl+E (or focusing Export button and pressing Enter).
+    // Export DOCX via Export Ribbon tab button focused and activated with Enter.
+    await openRibbonTab(user, "Export");
     const exportBtn = screen.getByRole("button", { name: /export to word/i });
     exportBtn.focus();
     await user.keyboard("{Enter}");
@@ -175,7 +177,7 @@ describe("M4-A11Y: Themes, OpenDyslexic, 200% Text Enlargement, Shortcut Customi
     const { container } = render(<App ipc={createMockIpc()} />);
 
     // Options dialog with Shortcut Customiser open.
-    await user.click(screen.getByRole("button", { name: /options/i }));
+    await clickRibbon(user, "File", /options/i);
     expect((await runWcag22AaAudit(container)).violations).toEqual([]);
 
     const dialog = screen.getByRole("dialog", { name: /application options/i });

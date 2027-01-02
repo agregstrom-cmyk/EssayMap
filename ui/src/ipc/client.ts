@@ -34,6 +34,7 @@ export interface ExportDocxPayload {
   includeCrossLinks?: boolean;
   includeDetached?: boolean;
   includeTagsAndIcons?: boolean;
+  assetsBase64?: Record<string, string>;
 }
 
 export interface ExportDocxResult {

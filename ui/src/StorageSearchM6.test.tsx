@@ -5,6 +5,7 @@ import { App } from "./App";
 import type { EssayMapIpc, LibraryListing, VersionSummary } from "./ipc/client";
 import { createInitialEssayMap } from "./state/mapState";
 import { runWcag22AaAudit } from "./test/setup";
+import { clickRibbon } from "./test/ribbonHelper";
 
 function createMockIpc(overrides: Partial<EssayMapIpc> = {}): EssayMapIpc {
   return {
@@ -180,7 +181,7 @@ describe("M6-UI: Live Autosave, Crash Recovery, Version History, Map Library & S
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: /version history/i }));
+    await clickRibbon(user, "File", /version history/i);
     const dialog = await screen.findByRole("dialog", { name: /version history/i });
 
     // Save a manual checkpoint with label.
@@ -197,7 +198,7 @@ describe("M6-UI: Live Autosave, Crash Recovery, Version History, Map Library & S
     expect(within(tablist).getAllByRole("tab")).toHaveLength(2);
 
     // Re-open Version History and Restore ver_1 into active tab.
-    await user.click(screen.getByRole("button", { name: /version history/i }));
+    await clickRibbon(user, "File", /version history/i);
     const dialog2 = await screen.findByRole("dialog", { name: /version history/i });
     await user.click(within(dialog2).getAllByRole("button", { name: /restore/i })[0]);
     expect(restoreVersion).toHaveBeenCalledWith(expect.any(String), "ver_1");
@@ -404,7 +405,7 @@ describe("M6-UI: Live Autosave, Crash Recovery, Version History, Map Library & S
     expect((await runWcag22AaAudit(container)).violations).toEqual([]);
 
     // Audit Version History dialog.
-    await user.click(screen.getByRole("button", { name: /version history/i }));
+    await clickRibbon(user, "File", /version history/i);
     await screen.findByRole("dialog", { name: /version history/i });
     expect((await runWcag22AaAudit(container)).violations).toEqual([]);
     await user.click(

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { EssayMapIpc } from "./ipc/client";
 import { runWcag22AaAudit } from "./test/setup";
+import { clickRibbon } from "./test/ribbonHelper";
 
 function createMockIpc(): EssayMapIpc {
   return {
@@ -42,7 +43,7 @@ describe("M2-UI: Full Editing, Detached Branches, Cross-Links, Undo/Redo & Delet
 
     // Reorder Arg Two up before Arg One using Alt+ArrowUp.
     await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
+    await clickRibbon(user, "View", /switch view/i);
 
     let items = screen.getAllByRole("treeitem");
     expect(items[1]).toHaveTextContent(/Arg Two/);
@@ -114,7 +115,7 @@ describe("M2-UI: Full Editing, Detached Branches, Cross-Links, Undo/Redo & Delet
     render(<App ipc={createMockIpc()} />);
 
     // Open Application Options and change threshold from 1 to 3.
-    await user.click(screen.getByRole("button", { name: /options/i }));
+    await clickRibbon(user, "File", /options/i);
     const optionsDialog = screen.getByRole("dialog", { name: /application options/i });
     const thresholdInput = within(optionsDialog).getByRole("spinbutton", {
       name: /confirm branch deletion at descendant count/i,
@@ -183,13 +184,13 @@ describe("M2-UI: Full Editing, Detached Branches, Cross-Links, Undo/Redo & Delet
     expect(detachedBtn).toHaveAttribute("data-detached", "true");
 
     // Outline View shows collapsible "Unlinked ideas" section containing detached branch.
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
+    await clickRibbon(user, "View", /switch view/i);
     const unlinkedRegion = screen.getByRole("region", { name: /unlinked ideas/i });
     expect(within(unlinkedRegion).getByRole("treeitem", { name: /Loose Idea/i })).toBeInTheDocument();
 
     // Reconnect branch back to root and verify Unlinked ideas clears.
     await user.click(within(unlinkedRegion).getByRole("treeitem", { name: /Loose Idea/i }));
-    await user.click(screen.getByRole("button", { name: /reconnect/i }));
+    await clickRibbon(user, "Home", /reconnect/i);
     expect(screen.queryByRole("region", { name: /unlinked ideas/i })).not.toBeInTheDocument();
   });
 
@@ -208,7 +209,7 @@ describe("M2-UI: Full Editing, Detached Branches, Cross-Links, Undo/Redo & Delet
     await user.click(
       within(screen.getByTestId("map-view-canvas")).getByRole("button", { name: /Arg A/ }),
     );
-    await user.click(screen.getByRole("button", { name: /add cross-link/i }));
+    await clickRibbon(user, "Insert", /add cross-link/i);
     const xlDialog = screen.getByRole("dialog", { name: /cross-link/i });
     await user.selectOptions(
       within(xlDialog).getByRole("combobox", { name: /target node/i }),
@@ -223,7 +224,7 @@ describe("M2-UI: Full Editing, Detached Branches, Cross-Links, Undo/Redo & Delet
     expect(screen.getByText(/supports claim/i)).toBeInTheDocument();
 
     // Outline hierarchy remains untouched (Root + Arg A + Arg B).
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
+    await clickRibbon(user, "View", /switch view/i);
     expect(screen.getAllByRole("treeitem")).toHaveLength(3);
 
     // Delete the cross-link from inspector.
@@ -290,7 +291,7 @@ describe("M2-UI: Full Editing, Detached Branches, Cross-Links, Undo/Redo & Delet
     );
     await user.keyboard("{Shift>}{Delete}{/Shift}");
 
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
+    await clickRibbon(user, "View", /switch view/i);
     const items = screen.getAllByRole("treeitem");
     expect(items.map((el) => el.textContent)).toEqual([
       expect.stringContaining("Untitled essay"),
@@ -306,7 +307,7 @@ describe("M2-UI: Full Editing, Detached Branches, Cross-Links, Undo/Redo & Delet
     const { container } = render(<App ipc={createMockIpc()} />);
 
     // Audit Application Options dialog.
-    await user.click(screen.getByRole("button", { name: /options/i }));
+    await clickRibbon(user, "File", /options/i);
     expect((await runWcag22AaAudit(container)).violations).toEqual([]);
     await user.click(
       within(screen.getByRole("dialog")).getByRole("button", { name: /cancel/i }),
@@ -330,7 +331,7 @@ describe("M2-UI: Full Editing, Detached Branches, Cross-Links, Undo/Redo & Delet
 
     // Disconnect and audit Outline View with Unlinked ideas.
     await user.keyboard("{Control>}{Shift>}D{/Shift}{/Control}");
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
+    await clickRibbon(user, "View", /switch view/i);
     expect((await runWcag22AaAudit(container)).violations).toEqual([]);
   });
 });

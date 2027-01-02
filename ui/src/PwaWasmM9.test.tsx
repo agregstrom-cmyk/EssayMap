@@ -13,6 +13,7 @@ import {
 import { createWasmIpc } from "./pwa/wasmIpc";
 import type { WasmEngineBridge } from "./pwa/wasmBridge";
 import { registerServiceWorker } from "./pwa/registerSw";
+import { openRibbonTab } from "./test/ribbonHelper";
 
 function createMockWasmEngine(): WasmEngineBridge {
   return {
@@ -322,6 +323,7 @@ describe("M9 Offline PWA + WebAssembly Bridge", () => {
     ipc.openPackage = openPackage;
 
     render(<App ipc={ipc} />);
+    await openRibbonTab(user, "File");
 
     const saveBtn = screen.getByRole("button", { name: /save \.essaymap/i });
     await user.click(saveBtn);

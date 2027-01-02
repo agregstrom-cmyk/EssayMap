@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { EssayMapIpc } from "./ipc/client";
+import { openRibbonTab } from "./test/ribbonHelper";
 
 function createMockIpc(): EssayMapIpc {
   return {
@@ -63,6 +64,7 @@ describe("M4-TAB: Vertical Map Tabs, Per-Map State Preservation & Responsive Wor
     });
     rootBtn.focus();
     await user.keyboard("{Tab}");
+    await openRibbonTab(user, "View");
     await user.click(screen.getByRole("button", { name: /zoom in/i }));
     await user.click(screen.getByRole("button", { name: /zoom in/i }));
     await user.click(screen.getByRole("button", { name: /switch view/i }));
@@ -154,6 +156,7 @@ describe("M4-TAB: Vertical Map Tabs, Per-Map State Preservation & Responsive Wor
     const user = userEvent.setup();
     const { unmount } = render(<App ipc={createMockIpc()} />);
 
+    await openRibbonTab(user, "View");
     const toggleBtn = screen.getByRole("button", { name: /toggle node inspector/i });
     expect(toggleBtn).toHaveAttribute("aria-expanded", "true");
 
@@ -163,6 +166,7 @@ describe("M4-TAB: Vertical Map Tabs, Per-Map State Preservation & Responsive Wor
 
     unmount();
     render(<App ipc={createMockIpc()} />);
+    await openRibbonTab(user, "View");
     expect(screen.getByRole("button", { name: /toggle node inspector/i })).toHaveAttribute(
       "aria-expanded",
       "false",
@@ -181,6 +185,7 @@ describe("M4-TAB: Vertical Map Tabs, Per-Map State Preservation & Responsive Wor
       expect(tab).toHaveAttribute("aria-selected", "true");
     }
 
+    await openRibbonTab(user, "File");
     const newMapBtn = screen.getByRole("button", { name: /new map/i });
     expect(newMapBtn).toHaveAttribute("title");
   });

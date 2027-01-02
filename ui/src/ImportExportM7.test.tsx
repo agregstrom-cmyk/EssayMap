@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { EssayMapIpc } from "./ipc/client";
 import { runWcag22AaAudit } from "./test/setup";
+import { clickRibbon } from "./test/ribbonHelper";
 
 function createMockIpc(overrides: Partial<EssayMapIpc> = {}): EssayMapIpc {
   return {
@@ -51,7 +52,7 @@ describe("M7-UI: Complete Export & Import Suite (DOCX, Markdown, OPML, PNG & Imp
     });
     render(<App ipc={createMockIpc({ exportDocx })} />);
 
-    await user.click(screen.getByRole("button", { name: /export map/i }));
+    await clickRibbon(user, "Export", /export map/i);
     const dialog = screen.getByRole("dialog", { name: /export map/i });
 
     const formatSelect = within(dialog).getByRole("combobox", { name: /export format/i });
@@ -97,7 +98,7 @@ describe("M7-UI: Complete Export & Import Suite (DOCX, Markdown, OPML, PNG & Imp
     });
     render(<App ipc={createMockIpc({ exportDocx })} />);
 
-    await user.click(screen.getByRole("button", { name: /export map/i }));
+    await clickRibbon(user, "Export", /export map/i);
     const dialog = screen.getByRole("dialog", { name: /export map/i });
     await user.click(within(dialog).getByRole("button", { name: /run export/i }));
 
@@ -116,7 +117,7 @@ describe("M7-UI: Complete Export & Import Suite (DOCX, Markdown, OPML, PNG & Imp
     });
     render(<App ipc={createMockIpc({ exportStructured })} />);
 
-    await user.click(screen.getByRole("button", { name: /export map/i }));
+    await clickRibbon(user, "Export", /export map/i);
     const dialog = screen.getByRole("dialog", { name: /export map/i });
     const formatSelect = within(dialog).getByRole("combobox", { name: /export format/i });
 
@@ -142,7 +143,7 @@ describe("M7-UI: Complete Export & Import Suite (DOCX, Markdown, OPML, PNG & Imp
     });
     render(<App ipc={createMockIpc({ exportPng })} />);
 
-    await user.click(screen.getByRole("button", { name: /export map/i }));
+    await clickRibbon(user, "Export", /export map/i);
     const dialog = screen.getByRole("dialog", { name: /export map/i });
 
     await user.selectOptions(
@@ -165,7 +166,7 @@ describe("M7-UI: Complete Export & Import Suite (DOCX, Markdown, OPML, PNG & Imp
     const user = userEvent.setup();
     render(<App ipc={createMockIpc()} />);
 
-    await user.click(screen.getByRole("button", { name: /import map/i }));
+    await clickRibbon(user, "File", /import map/i);
     const dialog = screen.getByRole("dialog", { name: /import map/i });
 
     const mdFile = new File(
@@ -195,7 +196,7 @@ describe("M7-UI: Complete Export & Import Suite (DOCX, Markdown, OPML, PNG & Imp
     render(<App ipc={createMockIpc()} />);
 
     // 1. Import OPML
-    await user.click(screen.getByRole("button", { name: /import map/i }));
+    await clickRibbon(user, "File", /import map/i);
     const dialog = screen.getByRole("dialog", { name: /import map/i });
     const opmlFile = new File(
       [
@@ -219,7 +220,7 @@ describe("M7-UI: Complete Export & Import Suite (DOCX, Markdown, OPML, PNG & Imp
     ).toBeInTheDocument();
 
     // 2. Import indented plain text
-    await user.click(screen.getByRole("button", { name: /import map/i }));
+    await clickRibbon(user, "File", /import map/i);
     const dialog2 = screen.getByRole("dialog", { name: /import map/i });
     const txtFile = new File(["Main Idea\n  Child Detail\n"], "notes.txt", {
       type: "text/plain",
@@ -243,7 +244,7 @@ describe("M7-UI: Complete Export & Import Suite (DOCX, Markdown, OPML, PNG & Imp
     const user = userEvent.setup();
     render(<App ipc={createMockIpc()} />);
 
-    await user.click(screen.getByRole("button", { name: /import map/i }));
+    await clickRibbon(user, "File", /import map/i);
     const dialog = screen.getByRole("dialog", { name: /import map/i });
 
     const brokenJson = new File(["{ broken json"], "broken.json", {
@@ -264,7 +265,7 @@ describe("M7-UI: Complete Export & Import Suite (DOCX, Markdown, OPML, PNG & Imp
     const { container } = render(<App ipc={createMockIpc()} />);
 
     // Audit Export modal (DOCX view and PNG view).
-    await user.click(screen.getByRole("button", { name: /export map/i }));
+    await clickRibbon(user, "Export", /export map/i);
     const exportDialog = screen.getByRole("dialog", { name: /export map/i });
     expect((await runWcag22AaAudit(container)).violations).toEqual([]);
 
@@ -276,7 +277,7 @@ describe("M7-UI: Complete Export & Import Suite (DOCX, Markdown, OPML, PNG & Imp
     await user.click(within(exportDialog).getByRole("button", { name: /close/i }));
 
     // Audit Import modal.
-    await user.click(screen.getByRole("button", { name: /import map/i }));
+    await clickRibbon(user, "File", /import map/i);
     screen.getByRole("dialog", { name: /import map/i });
     expect((await runWcag22AaAudit(container)).violations).toEqual([]);
   });

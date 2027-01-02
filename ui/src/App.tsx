@@ -52,6 +52,7 @@ import {
   removeNodeTag,
   reorderSibling,
   resolveManualCollisions,
+  sanitiseDocumentForSerialization,
   setNodeCollapsed,
   setNodeIcon,
   updateNodeStyle,
@@ -128,9 +129,28 @@ interface StoredPreferences {
   shortcuts: ShortcutBinding[];
 }
 
+function detectSystemTheme(): ThemeMode {
+  if (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches
+  ) {
+    return "dark";
+  }
+  return "light";
+}
+
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return typeof btoa === "function" ? btoa(binary) : "";
+}
+
 function loadStoredPreferences(): StoredPreferences {
   const defaults: StoredPreferences = {
-    theme: "light",
+    theme: detectSystemTheme(),
     contentFont: FALLBACK_FONT,
     textScalePercent: 100,
     deleteConfirmThreshold: 1,
@@ -349,6 +369,7 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
   const [lightboxAttachment, setLightboxAttachment] = useState<NodeAttachmentModel | null>(null);
   const lightboxTriggerRef = useRef<HTMLButtonElement | null>(null);
   const nextAttachmentIdRef = useRef<number>(1);
+  const attachmentBytesRef = useRef<Record<string, string>>({});
 
   // M6 Live Autosave, Crash Recovery, Version History, Map Library & Find/Replace state.
   const lastFailedSaveDocRef = useRef<MapDocumentModel | null>(null);
@@ -604,11 +625,11 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
         parentId,
         t("ribbon.defaultNodeText"),
       );
-      const nudgedDoc = resolveManualCollisions(addedDoc);
+      const nudgedDoc = resolveManualCollisions(addedDoc, textScalePercent / 100);
       commitDoc(() => nudgedDoc);
       selectSingle(newNodeId);
     },
-    [commitDoc, doc, selectSingle],
+    [commitDoc, doc, selectSingle, textScalePercent],
   );
 
   const handleAddSibling = useCallback(
@@ -617,11 +638,11 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
       if (!result) {
         return;
       }
-      const nudgedDoc = resolveManualCollisions(result.doc);
+      const nudgedDoc = resolveManualCollisions(result.doc, textScalePercent / 100);
       commitDoc(() => nudgedDoc);
       selectSingle(result.newNodeId);
     },
-    [commitDoc, doc, selectSingle],
+    [commitDoc, doc, selectSingle, textScalePercent],
   );
 
   const handleStartEdit = useCallback(
@@ -641,6 +662,23 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
     [doc.nodes, updateActiveTab],
   );
 
+  const handleStartEditWithChar = useCallback(
+    (nodeId: string, initialChar: string) => {
+      const node = doc.nodes.find((n) => n.id === nodeId);
+      if (!node) {
+        return;
+      }
+      updateActiveTab((tab) => ({
+        ...tab,
+        selectedNodeId: nodeId,
+        selectedNodeIds: new Set([nodeId]),
+        editingNodeId: nodeId,
+        editDraft: initialChar,
+      }));
+    },
+    [doc.nodes, updateActiveTab],
+  );
+
   const handleEditDraftChange = useCallback(
     (value: string) => {
       updateActiveTab((tab) => ({ ...tab, editDraft: value }));
@@ -655,10 +693,12 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
     const targetId = editingNodeId;
     const trimmed = editDraft.trim();
     if (trimmed.length > 0) {
-      commitDoc((current) => resolveManualCollisions(editNodeText(current, targetId, trimmed)));
+      commitDoc((current) =>
+        resolveManualCollisions(editNodeText(current, targetId, trimmed), textScalePercent / 100),
+      );
     }
     updateActiveTab((tab) => ({ ...tab, editingNodeId: null }));
-  }, [commitDoc, editDraft, editingNodeId, updateActiveTab]);
+  }, [commitDoc, editDraft, editingNodeId, textScalePercent, updateActiveTab]);
 
   const handleCancelEdit = useCallback(() => {
     updateActiveTab((tab) => ({ ...tab, editingNodeId: null }));
@@ -687,9 +727,26 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
 
   const handleMoveNodeSubtree = useCallback(
     (nodeId: string, dx: number, dy: number) => {
-      commitDoc((current) => moveNodeSubtree(current, nodeId, dx, dy));
+      commitDoc((current) => moveNodeSubtree(current, nodeId, dx, dy, textScalePercent / 100));
     },
-    [commitDoc],
+    [commitDoc, textScalePercent],
+  );
+
+  const handlePanViewport = useCallback(
+    (dx: number, dy: number) => {
+      updateActiveTab((tab) => ({
+        ...tab,
+        viewport: { x: tab.viewport.x + dx, y: tab.viewport.y + dy },
+      }));
+    },
+    [updateActiveTab],
+  );
+
+  const handleSetNodeCollapsed = useCallback(
+    (nodeId: string, collapsed: boolean) => {
+      updateViewOnly((current) => setNodeCollapsed(current, nodeId, collapsed));
+    },
+    [updateViewOnly],
   );
 
   const handleToggleCollapseSelected = useCallback(() => {
@@ -825,7 +882,7 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
         .autosaveMap?.({
           docId: tabId,
           title,
-          documentJson: JSON.stringify(targetDoc),
+          documentJson: JSON.stringify(sanitiseDocumentForSerialization(targetDoc)),
         })
         .then((result) => {
           if (!result) {
@@ -1033,9 +1090,10 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
     const title = rootNode?.text ?? t("ribbon.defaultEssayTitle");
     const result = await ipc.exportDocx({
       title,
-      documentJson: JSON.stringify(doc),
+      documentJson: JSON.stringify(sanitiseDocumentForSerialization(doc)),
       applyMapFont: false,
       level4Mode: "multilevelList",
+      assetsBase64: { ...attachmentBytesRef.current },
     });
     setStatusMessage(result.message);
   }, [doc, ipc]);
@@ -1048,7 +1106,8 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
       const title = rootNode?.text ?? t("ribbon.defaultEssayTitle");
       const res = await ipc.exportDocx({
         title,
-        documentJson: JSON.stringify(doc),
+        documentJson: JSON.stringify(sanitiseDocumentForSerialization(doc)),
+        assetsBase64: { ...attachmentBytesRef.current },
         ...options,
       });
       setStatusMessage(res.message);
@@ -1066,7 +1125,7 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
       const res = ipc.exportStructured
         ? await ipc.exportStructured({
             title,
-            documentJson: JSON.stringify(doc),
+            documentJson: JSON.stringify(sanitiseDocumentForSerialization(doc)),
             ...options,
           })
         : {
@@ -1089,7 +1148,7 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
       const res = ipc.exportPng
         ? await ipc.exportPng({
             title,
-            documentJson: JSON.stringify(doc),
+            documentJson: JSON.stringify(sanitiseDocumentForSerialization(doc)),
             ...options,
           })
         : {
@@ -1207,6 +1266,22 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
         : "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
       : undefined;
 
+    if (typeof file.arrayBuffer === "function") {
+      void file.arrayBuffer().then((buf) => {
+        attachmentBytesRef.current[assetPath] = uint8ArrayToBase64(new Uint8Array(buf));
+      });
+    } else if (typeof FileReader !== "undefined") {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          const comma = reader.result.indexOf(",");
+          attachmentBytesRef.current[assetPath] =
+            comma >= 0 ? reader.result.slice(comma + 1) : reader.result;
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
     const attachment: NodeAttachmentModel = {
       id: attId,
       kind: isImage ? "image" : "file",
@@ -1252,7 +1327,8 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
     const res = await ipc.savePackage({
       docId: activeTab.id,
       title,
-      documentJson: JSON.stringify(doc),
+      documentJson: JSON.stringify(sanitiseDocumentForSerialization(doc)),
+      assetsBase64: { ...attachmentBytesRef.current },
     });
     setStatusMessage(res.message);
   }, [activeTab.id, doc, ipc]);
@@ -1266,8 +1342,23 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
       if (!opened) {
         return;
       }
+      if (opened.assetsBase64) {
+        Object.assign(attachmentBytesRef.current, opened.assetsBase64);
+      }
       const parsed = JSON.parse(opened.documentJson) as MapDocumentModel;
-      openDocumentInNewTab(parsed);
+      const hydrated: MapDocumentModel = {
+        ...parsed,
+        nodes: parsed.nodes.map((node) => ({
+          ...node,
+          attachments: node.attachments?.map((att) => {
+            const b64 = opened.assetsBase64?.[att.assetPath];
+            return att.kind === "image" && b64
+              ? { ...att, previewUrl: `data:${att.mimeType};base64,${b64}` }
+              : att;
+          }),
+        })),
+      };
+      openDocumentInNewTab(hydrated);
       setStatusMessage(`Opened "${opened.filename}".`);
     } catch {
       setStatusMessage(t("errors.invalidDocument"));
@@ -1312,7 +1403,7 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
     const res = await ipc.autosaveMap?.({
       docId: activeTab.id,
       title: getTabTitle(activeTab),
-      documentJson: JSON.stringify(doc),
+      documentJson: JSON.stringify(sanitiseDocumentForSerialization(doc)),
       forceOverwrite: true,
     });
     setExternalConflict(null);
@@ -1331,7 +1422,7 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
     await ipc.autosaveMap?.({
       docId: activeTab.id,
       title: getTabTitle(activeTab),
-      documentJson: JSON.stringify(doc),
+      documentJson: JSON.stringify(sanitiseDocumentForSerialization(doc)),
       saveAsCopy: true,
     });
     setExternalConflict(null);
@@ -1374,7 +1465,7 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
   const handleSaveManualVersion = async (label: string) => {
     const created = await ipc.createVersion?.(
       activeTab.id,
-      JSON.stringify(doc),
+      JSON.stringify(sanitiseDocumentForSerialization(doc)),
       "manual",
       label || undefined,
     );
@@ -1562,6 +1653,7 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
       className="essaymap-shell"
       data-theme={theme}
       data-font={contentFont}
+      data-text-scale={String(textScalePercent)}
       style={shellStyle}
     >
       <header aria-label={t("a11y.ribbonLabel")} className="essaymap-header">
@@ -1595,216 +1687,266 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
           data-active-section={activeRibbonTab}
           className="essaymap-ribbon"
         >
-          <button
-            type="button"
-            data-ribbon-group="file"
-            title={`${t("ribbon.newMap")} (${getShortcutKeys(shortcuts, "newMap")})`}
-            onClick={handleNewMap}
-          >
-            {t("ribbon.newMap")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="home"
-            title={`${t("ribbon.addChild")} (Tab)`}
-            onClick={() => handleAddChild(selectedNodeId)}
-          >
-            {t("ribbon.addChild")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="home"
-            title={`${t("ribbon.addSibling")} (Enter)`}
-            onClick={() => handleAddSibling(selectedNodeId)}
-          >
-            {t("ribbon.addSibling")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="home"
-            title={`${t("ribbon.disconnectBranch")} (${getShortcutKeys(
-              shortcuts,
-              "disconnectBranch",
-            )})`}
-            onClick={() => handleDisconnect(selectedNodeId)}
-          >
-            {t("ribbon.disconnectBranch")}
-          </button>
-          {isSelectedDetachedRoot && (
-            <button
-              type="button"
-              data-ribbon-group="home"
-              title={t("ribbon.reconnectBranch")}
-              onClick={() => handleReconnect(selectedNodeId)}
-            >
-              {t("ribbon.reconnectBranch")}
-            </button>
+          {activeRibbonTab === "file" && (
+            <>
+              <button
+                type="button"
+                data-ribbon-group="file"
+                title={`${t("ribbon.newMap")} (${getShortcutKeys(shortcuts, "newMap")})`}
+                onClick={handleNewMap}
+              >
+                {t("ribbon.newMap")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="file"
+                title={t("ribbon.openPackage")}
+                onClick={() => void handleOpenPackage()}
+              >
+                {t("ribbon.openPackage")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="file"
+                title={t("ribbon.savePackage")}
+                onClick={() => void handleSavePackage()}
+              >
+                {t("ribbon.savePackage")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="file"
+                title={t("ribbon.importMap")}
+                onClick={() => setImportModalOpen(true)}
+              >
+                {t("ribbon.importMap")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="file"
+                title={t("ribbon.versionHistory")}
+                onClick={() => void handleOpenVersionHistory()}
+              >
+                {t("ribbon.versionHistory")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="file"
+                title={t("ribbon.aboutLicences")}
+                onClick={() => setAboutModalOpen(true)}
+              >
+                {t("ribbon.aboutLicences")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="file"
+                title={t("ribbon.options")}
+                onClick={handleOpenOptions}
+              >
+                {t("ribbon.options")}
+              </button>
+            </>
           )}
-          <button
-            type="button"
-            data-ribbon-group="view"
-            title={isSelectedCollapsed ? t("ribbon.expandBranch") : t("ribbon.collapseBranch")}
-            onClick={handleToggleCollapseSelected}
-            disabled={!selectedHasChildren && !isSelectedCollapsed}
-          >
-            {isSelectedCollapsed ? t("ribbon.expandBranch") : t("ribbon.collapseBranch")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="view"
-            title={t("ribbon.autoLayout")}
-            onClick={() => setReapplyDialogOpen(true)}
-          >
-            {t("ribbon.autoLayout")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="view"
-            title={`${t("ribbon.zoomIn")} (${getShortcutKeys(shortcuts, "zoomIn")})`}
-            onClick={handleZoomIn}
-          >
-            {t("ribbon.zoomIn")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="view"
-            title={`${t("ribbon.zoomOut")} (${getShortcutKeys(shortcuts, "zoomOut")})`}
-            onClick={handleZoomOut}
-          >
-            {t("ribbon.zoomOut")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="view"
-            title={`${t("ribbon.fitMap")} (${getShortcutKeys(shortcuts, "fitMap")})`}
-            onClick={handleFitMap}
-          >
-            {t("ribbon.fitMap")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="view"
-            title={t("ribbon.focusSelected")}
-            onClick={handleFocusSelected}
-          >
-            {t("ribbon.focusSelected")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="view"
-            title={t("ribbon.centreMap")}
-            onClick={handleCentreMap}
-          >
-            {t("ribbon.centreMap")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="insert"
-            title={t("inspector.addCrossLink")}
-            onClick={handleOpenCrossLinkDialog}
-            disabled={candidateTargets.length === 0}
-          >
-            {t("inspector.addCrossLink")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="home"
-            title={`${t("ribbon.undo")} (${getShortcutKeys(shortcuts, "undo")})`}
-            onClick={handleUndo}
-            disabled={activeTab.history.past.length === 0}
-          >
-            {t("ribbon.undo")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="home"
-            title={`${t("ribbon.redo")} (${getShortcutKeys(shortcuts, "redo")})`}
-            onClick={handleRedo}
-            disabled={activeTab.history.future.length === 0}
-          >
-            {t("ribbon.redo")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="view"
-            title={`${t("ribbon.toggleView")} (${getShortcutKeys(shortcuts, "toggleView")})`}
-            onClick={toggleView}
-          >
-            {t("ribbon.toggleView")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="view"
-            aria-expanded={inspectorOpen}
-            title={t("ribbon.toggleInspector")}
-            onClick={() => setInspectorOpen((open) => !open)}
-          >
-            {t("ribbon.toggleInspector")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="export"
-            title={t("ribbon.exportDocx")}
-            onClick={() => void handleExportDocx()}
-          >
-            {t("ribbon.exportDocx")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="export"
-            title={t("ribbon.exportOptions")}
-            onClick={() => setExportModalOpen(true)}
-          >
-            {t("ribbon.exportOptions")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="file"
-            title={t("ribbon.openPackage")}
-            onClick={() => void handleOpenPackage()}
-          >
-            {t("ribbon.openPackage")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="file"
-            title={t("ribbon.savePackage")}
-            onClick={() => void handleSavePackage()}
-          >
-            {t("ribbon.savePackage")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="file"
-            title={t("ribbon.importMap")}
-            onClick={() => setImportModalOpen(true)}
-          >
-            {t("ribbon.importMap")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="file"
-            title={t("ribbon.versionHistory")}
-            onClick={() => void handleOpenVersionHistory()}
-          >
-            {t("ribbon.versionHistory")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="file"
-            title={t("ribbon.aboutLicences")}
-            onClick={() => setAboutModalOpen(true)}
-          >
-            {t("ribbon.aboutLicences")}
-          </button>
-          <button
-            type="button"
-            data-ribbon-group="file"
-            title={t("ribbon.options")}
-            onClick={handleOpenOptions}
-          >
-            {t("ribbon.options")}
-          </button>
+
+          {activeRibbonTab === "home" && (
+            <>
+              <button
+                type="button"
+                data-ribbon-group="home"
+                title={`${t("ribbon.addChild")} (Tab)`}
+                onClick={() => handleAddChild(selectedNodeId)}
+              >
+                {t("ribbon.addChild")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="home"
+                title={`${t("ribbon.addSibling")} (Enter)`}
+                onClick={() => handleAddSibling(selectedNodeId)}
+              >
+                {t("ribbon.addSibling")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="home"
+                title={`${t("ribbon.disconnectBranch")} (${getShortcutKeys(
+                  shortcuts,
+                  "disconnectBranch",
+                )})`}
+                onClick={() => handleDisconnect(selectedNodeId)}
+              >
+                {t("ribbon.disconnectBranch")}
+              </button>
+              {isSelectedDetachedRoot && (
+                <button
+                  type="button"
+                  data-ribbon-group="home"
+                  title={t("ribbon.reconnectBranch")}
+                  onClick={() => handleReconnect(selectedNodeId)}
+                >
+                  {t("ribbon.reconnectBranch")}
+                </button>
+              )}
+              <button
+                type="button"
+                data-ribbon-group="home"
+                title={isSelectedCollapsed ? t("ribbon.expandBranch") : t("ribbon.collapseBranch")}
+                onClick={handleToggleCollapseSelected}
+                disabled={!selectedHasChildren && !isSelectedCollapsed}
+              >
+                {isSelectedCollapsed ? t("ribbon.expandBranch") : t("ribbon.collapseBranch")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="home"
+                title={`${t("ribbon.undo")} (${getShortcutKeys(shortcuts, "undo")})`}
+                onClick={handleUndo}
+                disabled={activeTab.history.past.length === 0}
+              >
+                {t("ribbon.undo")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="home"
+                title={`${t("ribbon.redo")} (${getShortcutKeys(shortcuts, "redo")})`}
+                onClick={handleRedo}
+                disabled={activeTab.history.future.length === 0}
+              >
+                {t("ribbon.redo")}
+              </button>
+            </>
+          )}
+
+          {activeRibbonTab === "insert" && (
+            <>
+              <button
+                type="button"
+                data-ribbon-group="insert"
+                title={`${t("ribbon.addChild")} (Tab)`}
+                onClick={() => handleAddChild(selectedNodeId)}
+              >
+                {t("ribbon.addChild")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="insert"
+                title={`${t("ribbon.addSibling")} (Enter)`}
+                onClick={() => handleAddSibling(selectedNodeId)}
+              >
+                {t("ribbon.addSibling")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="insert"
+                title={t("inspector.addCrossLink")}
+                onClick={handleOpenCrossLinkDialog}
+                disabled={candidateTargets.length === 0}
+              >
+                {t("inspector.addCrossLink")}
+              </button>
+            </>
+          )}
+
+          {activeRibbonTab === "view" && (
+            <>
+              <button
+                type="button"
+                data-ribbon-group="view"
+                title={`${t("ribbon.toggleView")} (${getShortcutKeys(shortcuts, "toggleView")})`}
+                onClick={toggleView}
+              >
+                {t("ribbon.toggleView")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="view"
+                title={isSelectedCollapsed ? t("ribbon.expandBranch") : t("ribbon.collapseBranch")}
+                onClick={handleToggleCollapseSelected}
+                disabled={!selectedHasChildren && !isSelectedCollapsed}
+              >
+                {isSelectedCollapsed ? t("ribbon.expandBranch") : t("ribbon.collapseBranch")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="view"
+                title={t("ribbon.autoLayout")}
+                onClick={() => setReapplyDialogOpen(true)}
+              >
+                {t("ribbon.autoLayout")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="view"
+                title={`${t("ribbon.zoomIn")} (${getShortcutKeys(shortcuts, "zoomIn")})`}
+                onClick={handleZoomIn}
+              >
+                {t("ribbon.zoomIn")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="view"
+                title={`${t("ribbon.zoomOut")} (${getShortcutKeys(shortcuts, "zoomOut")})`}
+                onClick={handleZoomOut}
+              >
+                {t("ribbon.zoomOut")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="view"
+                title={`${t("ribbon.fitMap")} (${getShortcutKeys(shortcuts, "fitMap")})`}
+                onClick={handleFitMap}
+              >
+                {t("ribbon.fitMap")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="view"
+                title={t("ribbon.focusSelected")}
+                onClick={handleFocusSelected}
+              >
+                {t("ribbon.focusSelected")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="view"
+                title={t("ribbon.centreMap")}
+                onClick={handleCentreMap}
+              >
+                {t("ribbon.centreMap")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="view"
+                aria-expanded={inspectorOpen}
+                title={t("ribbon.toggleInspector")}
+                onClick={() => setInspectorOpen((open) => !open)}
+              >
+                {t("ribbon.toggleInspector")}
+              </button>
+            </>
+          )}
+
+          {activeRibbonTab === "export" && (
+            <>
+              <button
+                type="button"
+                data-ribbon-group="export"
+                title={t("ribbon.exportDocx")}
+                onClick={() => void handleExportDocx()}
+              >
+                {t("ribbon.exportDocx")}
+              </button>
+              <button
+                type="button"
+                data-ribbon-group="export"
+                title={t("ribbon.exportOptions")}
+                onClick={() => setExportModalOpen(true)}
+              >
+                {t("ribbon.exportOptions")}
+              </button>
+            </>
+          )}
+
           {isCompact && (
             <button
               type="button"
@@ -1911,6 +2053,7 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
               doc={doc}
               zoom={zoom}
               viewport={viewport}
+              textScale={textScalePercent / 100}
               selectedNodeId={selectedNodeId}
               selectedNodeIds={selectedNodeIds}
               editingNodeId={editingNodeId}
@@ -1919,6 +2062,7 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
               suppressAutoFocus={findOpen}
               onSelectNode={handleSelectNode}
               onStartEdit={handleStartEdit}
+              onStartEditWithChar={handleStartEditWithChar}
               onEditDraftChange={handleEditDraftChange}
               onCommitEdit={handleCommitEdit}
               onCancelEdit={handleCancelEdit}
@@ -1928,6 +2072,7 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
               onRequestDeleteSubtree={handleRequestDeleteSubtree}
               onDeleteNodeOnly={handleDeleteNodeOnly}
               onMoveNodeSubtree={handleMoveNodeSubtree}
+              onPanViewport={handlePanViewport}
             />
           ) : (
             <OutlineView
@@ -1939,6 +2084,7 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
               suppressAutoFocus={findOpen}
               onSelectNode={handleSelectNode}
               onStartEdit={handleStartEdit}
+              onStartEditWithChar={handleStartEditWithChar}
               onEditDraftChange={handleEditDraftChange}
               onCommitEdit={handleCommitEdit}
               onCancelEdit={handleCancelEdit}
@@ -1949,6 +2095,7 @@ export function App({ ipc = defaultIpc, autosaveDelayMs = 2000 }: AppProps = {})
               onReorderSibling={handleReorderSibling}
               onRequestDeleteSubtree={handleRequestDeleteSubtree}
               onDeleteNodeOnly={handleDeleteNodeOnly}
+              onToggleCollapse={handleSetNodeCollapsed}
             />
           )}
         </main>

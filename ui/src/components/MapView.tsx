@@ -1,6 +1,8 @@
 import {
   useEffect,
+  useMemo,
   useRef,
+  useState,
   type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
@@ -8,6 +10,7 @@ import {
 } from "react";
 import { t } from "../i18n";
 import {
+  collectSubtreeIds,
   computeRadialLayout,
   getDetachedNodeIds,
   type ChildEdge,
@@ -21,6 +24,7 @@ export interface MapViewProps {
   doc: MapDocumentModel;
   zoom: number;
   viewport: Position;
+  textScale?: number;
   selectedNodeId: string;
   selectedNodeIds: Set<string>;
   editingNodeId: string | null;
@@ -29,6 +33,7 @@ export interface MapViewProps {
   suppressAutoFocus?: boolean;
   onSelectNode: (nodeId: string, multiSelect: boolean) => void;
   onStartEdit: (nodeId: string) => void;
+  onStartEditWithChar?: (nodeId: string, initialChar: string) => void;
   onEditDraftChange: (value: string) => void;
   onCommitEdit: () => void;
   onCancelEdit: () => void;
@@ -38,12 +43,14 @@ export interface MapViewProps {
   onRequestDeleteSubtree: (nodeId: string) => void;
   onDeleteNodeOnly: (nodeId: string) => void;
   onMoveNodeSubtree: (nodeId: string, dx: number, dy: number) => void;
+  onPanViewport?: (dx: number, dy: number) => void;
 }
 
 export function MapView({
   doc,
   zoom,
   viewport,
+  textScale = 1,
   selectedNodeId,
   selectedNodeIds,
   editingNodeId,
@@ -52,6 +59,7 @@ export function MapView({
   suppressAutoFocus = false,
   onSelectNode,
   onStartEdit,
+  onStartEditWithChar,
   onEditDraftChange,
   onCommitEdit,
   onCancelEdit,
@@ -61,13 +69,42 @@ export function MapView({
   onRequestDeleteSubtree,
   onDeleteNodeOnly,
   onMoveNodeSubtree,
+  onPanViewport,
 }: MapViewProps) {
-  const positioned = computeRadialLayout(doc, true);
-  const posById = new Map(positioned.map((p) => [p.node.id, p]));
+  const positioned = computeRadialLayout(doc, true, textScale);
   const detachedIds = getDetachedNodeIds(doc);
   const nodeButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const editInputRef = useRef<HTMLInputElement | null>(null);
   const dragSuppressClickRef = useRef<boolean>(false);
+
+  const [dragPreview, setDragPreview] = useState<{
+    nodeId: string;
+    dx: number;
+    dy: number;
+  } | null>(null);
+  const [isPanning, setIsPanning] = useState<boolean>(false);
+
+  const dragSubtreeIds = useMemo(
+    () => (dragPreview ? collectSubtreeIds(doc, dragPreview.nodeId) : null),
+    [doc, dragPreview],
+  );
+
+  const renderedPositioned = useMemo(
+    () =>
+      positioned.map((item) => {
+        if (dragPreview && dragSubtreeIds?.has(item.node.id)) {
+          return {
+            ...item,
+            x: item.x + dragPreview.dx,
+            y: item.y + dragPreview.dy,
+          };
+        }
+        return item;
+      }),
+    [positioned, dragPreview, dragSubtreeIds],
+  );
+
+  const posById = new Map(renderedPositioned.map((p) => [p.node.id, p]));
 
   useEffect(() => {
     if (suppressAutoFocus) {
@@ -80,6 +117,42 @@ export function MapView({
     }
   }, [editingNodeId, selectedNodeId, focusRestoreTick, suppressAutoFocus]);
 
+  const handleCanvasMouseDown = (event: MouseEvent<HTMLDivElement>) => {
+    // Prevent Edge's middle-click autoscroll from hijacking scrolling onto the Node Inspector.
+    if (event.button === 1) {
+      event.preventDefault();
+    }
+  };
+
+  const handleCanvasPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 1) {
+      return;
+    }
+    event.preventDefault();
+    setIsPanning(true);
+    let lastX = event.clientX;
+    let lastY = event.clientY;
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      const dx = moveEvent.clientX - lastX;
+      const dy = moveEvent.clientY - lastY;
+      lastX = moveEvent.clientX;
+      lastY = moveEvent.clientY;
+      if (dx !== 0 || dy !== 0) {
+        onPanViewport?.(dx, dy);
+      }
+    };
+
+    const onPointerUp = () => {
+      setIsPanning(false);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+  };
+
   const handleNodePointerDown = (
     event: ReactPointerEvent<HTMLButtonElement>,
     nodeId: string,
@@ -89,21 +162,27 @@ export function MapView({
     }
     const startX = event.clientX;
     const startY = event.clientY;
-    let lastX = startX;
-    let lastY = startY;
     let dragged = false;
 
     const onPointerMove = (moveEvent: PointerEvent) => {
-      lastX = moveEvent.clientX;
-      lastY = moveEvent.clientY;
-      if (Math.hypot(lastX - startX, lastY - startY) >= 4) {
+      const rawDx = moveEvent.clientX - startX;
+      const rawDy = moveEvent.clientY - startY;
+      if (Math.hypot(rawDx, rawDy) >= 4) {
         dragged = true;
+      }
+      if (dragged) {
+        setDragPreview({
+          nodeId,
+          dx: rawDx / zoom,
+          dy: rawDy / zoom,
+        });
       }
     };
 
     const onPointerUp = (upEvent: PointerEvent) => {
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
+      setDragPreview(null);
       const totalDx = (upEvent.clientX - startX) / zoom;
       const totalDy = (upEvent.clientY - startY) / zoom;
       if (dragged && (Math.abs(totalDx) >= 1 || Math.abs(totalDy) >= 1)) {
@@ -149,6 +228,14 @@ export function MapView({
     } else if (event.key === "Delete") {
       event.preventDefault();
       onRequestDeleteSubtree(nodeId);
+    } else if (
+      !event.altKey &&
+      event.key.length === 1 &&
+      event.key !== " " &&
+      onStartEditWithChar
+    ) {
+      event.preventDefault();
+      onStartEditWithChar(nodeId, event.key);
     }
   };
 
@@ -169,10 +256,12 @@ export function MapView({
 
   return (
     <div
-      className="map-view-canvas"
+      className={`map-view-canvas${isPanning ? " is-panning" : ""}`}
       data-testid="map-view-canvas"
       role="region"
       aria-label={t("statusBar.viewMap")}
+      onMouseDown={handleCanvasMouseDown}
+      onPointerDown={handleCanvasPointerDown}
     >
       <div
         className="map-viewport-stage"
@@ -181,7 +270,7 @@ export function MapView({
           transformOrigin: "center center",
         }}
       >
-        <svg className="map-edges-svg" aria-hidden="true" viewBox="0 0 960 600">
+        <svg className="map-edges-svg" aria-hidden="true">
           {childEdges.map((edge) => {
             const from = posById.get(edge.source);
             const to = posById.get(edge.target);
@@ -222,14 +311,16 @@ export function MapView({
         </svg>
 
         <div className="map-nodes-layer">
-          {positioned.map(({ node, x, y, side, isDetached, hiddenDescendantCount }) => {
+          {renderedPositioned.map(({ node, x, y, side, isDetached, hiddenDescendantCount }) => {
             const isSelected = selectedNodeIds.has(node.id);
             const isEditing = node.id === editingNodeId;
             const iconMeta = getCuratedIcon(node.icon);
             const nodeShape = node.style?.shape ?? "rounded";
             const nodeAlignment = node.style?.alignment ?? "left";
             const buttonStyle: CSSProperties = {
-              ...(node.style?.fontSize ? { fontSize: `${node.style.fontSize}px` } : {}),
+              ...(node.style?.fontSize
+                ? { fontSize: `${Math.round(node.style.fontSize * textScale)}px` }
+                : {}),
               ...(node.style?.alignment
                 ? {
                     textAlign:

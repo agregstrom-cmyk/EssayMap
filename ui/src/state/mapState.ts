@@ -107,6 +107,7 @@ export interface ClipboardBranchModel {
 
 export interface OutlineItem {
   nodeId: string;
+  parentId: string | null;
   text: string;
   /** 1-based ARIA tree level (root = 1, direct children = 2, ...). */
   level: number;
@@ -114,6 +115,9 @@ export interface OutlineItem {
   siblingCount: number;
   isDetached: boolean;
   hasNotes: boolean;
+  hasChildren: boolean;
+  isCollapsed: boolean;
+  hiddenDescendantCount: number;
   iconLabel?: string;
 }
 
@@ -123,6 +127,7 @@ export interface RadialPositionedNode {
   y: number;
   width: number;
   height: number;
+  bounds: NodeBounds;
   side: "root" | "left" | "right" | "detached";
   isDetached: boolean;
   hiddenDescendantCount: number;
@@ -135,18 +140,41 @@ export interface NodeBounds {
   height: number;
 }
 
-const NODE_MIN_WIDTH = 120;
-const NODE_MAX_WIDTH = 300;
-const NODE_HEIGHT = 44;
-const CHAR_WIDTH = 8;
-const HORIZONTAL_GAP = 64;
-const VERTICAL_GAP = 24;
+const NODE_MIN_WIDTH = 140;
+const NODE_MAX_WIDTH = 340;
+const NODE_HEIGHT = 48;
+const CHAR_WIDTH = 9;
+const HORIZONTAL_GAP = 72;
+const VERTICAL_GAP = 28;
 const DETACHED_GAP = 96;
-const COLLISION_PADDING = 8;
+const COLLISION_PADDING = 12;
 
-function measureNodeBox(node: MapNode): { width: number; height: number } {
-  const width = Math.max(NODE_MIN_WIDTH, Math.min(NODE_MAX_WIDTH, node.text.length * CHAR_WIDTH + 32));
-  return { width, height: NODE_HEIGHT };
+export function sanitiseDocumentForSerialization(doc: MapDocumentModel): MapDocumentModel {
+  return {
+    ...doc,
+    nodes: doc.nodes.map((node) => {
+      if (!node.attachments || node.attachments.length === 0) {
+        return node;
+      }
+      return {
+        ...node,
+        attachments: node.attachments.map(({ previewUrl: _ignored, ...canonical }) => canonical),
+      };
+    }),
+  };
+}
+
+function measureNodeBox(node: MapNode, textScale = 1): { width: number; height: number } {
+  const scale = Math.max(1, textScale);
+  const fontFactor = node.style?.fontSize ? Math.max(1, node.style.fontSize / 16) : 1;
+  const effectiveScale = scale * fontFactor;
+  const extraWidth = (node.icon ? 24 : 0) + 40;
+  const rawWidth = node.text.length * CHAR_WIDTH * effectiveScale + extraWidth;
+  const maxWidth = NODE_MAX_WIDTH * scale;
+  const width = Math.max(NODE_MIN_WIDTH * scale, Math.min(maxWidth, rawWidth));
+  const lines = Math.max(1, Math.ceil(rawWidth / maxWidth));
+  const height = Math.max(NODE_HEIGHT * effectiveScale, lines * 24 * effectiveScale + 24);
+  return { width, height };
 }
 
 function boundsFromCenter(cx: number, cy: number, width: number, height: number): NodeBounds {
@@ -873,9 +901,11 @@ function walkOutlineTree(
   doc: MapDocumentModel,
   rootIds: string[],
   isDetached: boolean,
+  respectCollapsed = true,
 ): OutlineItem[] {
   const nodesById = new Map<string, MapNode>(doc.nodes.map((n) => [n.id, n]));
   const childrenByParent = new Map<string, ChildEdge[]>();
+  const collapsedSet = new Set(respectCollapsed ? doc.view.collapsedNodeIds : []);
 
   for (const edge of doc.edges) {
     if (edge.type !== "child") {
@@ -895,6 +925,7 @@ function walkOutlineTree(
 
   function walk(
     nodeId: string,
+    parentId: string | null,
     ariaLevel: number,
     siblingPosition: number,
     siblingCount: number,
@@ -908,40 +939,58 @@ function walkOutlineTree(
     }
     visited.add(nodeId);
 
+    const children = childrenByParent.get(nodeId) ?? [];
+    const hasChildren = children.length > 0;
+    const isCollapsed = hasChildren && collapsedSet.has(nodeId);
+    const hiddenDescendantCount = isCollapsed ? descendantCount(doc, nodeId) : 0;
+
     items.push({
       nodeId: node.id,
+      parentId,
       text: node.text,
       level: ariaLevel,
       siblingPosition,
       siblingCount,
       isDetached,
       hasNotes: Boolean(node.note && node.note.trim().length > 0),
+      hasChildren,
+      isCollapsed,
+      hiddenDescendantCount,
       iconLabel: getCuratedIcon(node.icon)?.label,
     });
 
-    const children = childrenByParent.get(nodeId) ?? [];
+    if (isCollapsed) {
+      return;
+    }
+
     children.forEach((edge, idx) => {
-      walk(edge.target, ariaLevel + 1, idx + 1, children.length);
+      walk(edge.target, node.id, ariaLevel + 1, idx + 1, children.length);
     });
   }
 
   rootIds.forEach((rootId, idx) => {
-    walk(rootId, 1, idx + 1, rootIds.length);
+    walk(rootId, null, 1, idx + 1, rootIds.length);
   });
 
   return items;
 }
 
-export function projectMainOutline(doc: MapDocumentModel): OutlineItem[] {
-  return walkOutlineTree(doc, [doc.rootNodeId], false);
+export function projectMainOutline(
+  doc: MapDocumentModel,
+  respectCollapsed = true,
+): OutlineItem[] {
+  return walkOutlineTree(doc, [doc.rootNodeId], false, respectCollapsed);
 }
 
-export function projectDetachedOutline(doc: MapDocumentModel): OutlineItem[] {
-  return walkOutlineTree(doc, doc.detachedRootIds, true);
+export function projectDetachedOutline(
+  doc: MapDocumentModel,
+  respectCollapsed = true,
+): OutlineItem[] {
+  return walkOutlineTree(doc, doc.detachedRootIds, true, respectCollapsed);
 }
 
 export function projectOutline(doc: MapDocumentModel): OutlineItem[] {
-  return [...projectMainOutline(doc), ...projectDetachedOutline(doc)];
+  return [...projectMainOutline(doc, false), ...projectDetachedOutline(doc, false)];
 }
 
 /**
@@ -951,7 +1000,12 @@ export function projectOutline(doc: MapDocumentModel): OutlineItem[] {
 export function computeRadialLayout(
   doc: MapDocumentModel,
   respectCollapsed = true,
+  textScale = 1,
 ): RadialPositionedNode[] {
+  const scale = Math.max(1, textScale);
+  const hGap = HORIZONTAL_GAP * scale;
+  const vGap = VERTICAL_GAP * scale;
+  const detGap = DETACHED_GAP * scale;
   const nodesById = new Map<string, MapNode>(doc.nodes.map((n) => [n.id, n]));
   const childrenByParent = new Map<string, ChildEdge[]>();
 
@@ -969,7 +1023,7 @@ export function computeRadialLayout(
   const collapsedSet = new Set(respectCollapsed ? doc.view.collapsedNodeIds : []);
   const sizeById = new Map<string, { width: number; height: number }>();
   for (const node of doc.nodes) {
-    sizeById.set(node.id, measureNodeBox(node));
+    sizeById.set(node.id, measureNodeBox(node, scale));
   }
 
   const heightMemo = new Map<string, number>();
@@ -978,7 +1032,7 @@ export function computeRadialLayout(
     if (cached !== undefined) {
       return cached;
     }
-    const ownH = sizeById.get(nodeId)?.height ?? NODE_HEIGHT;
+    const ownH = sizeById.get(nodeId)?.height ?? NODE_HEIGHT * scale;
     if (collapsedSet.has(nodeId) || seen.has(nodeId)) {
       heightMemo.set(nodeId, ownH);
       return ownH;
@@ -991,7 +1045,7 @@ export function computeRadialLayout(
       for (const edge of kids) {
         sum += computeSubtreeHeight(edge.target, seen);
       }
-      sum += VERTICAL_GAP * (kids.length - 1);
+      sum += vGap * (kids.length - 1);
       total = Math.max(ownH, sum);
     }
     seen.delete(nodeId);
@@ -1018,12 +1072,14 @@ export function computeRadialLayout(
     }
     placed.add(nodeId);
 
-    const { width, height } = sizeById.get(nodeId) ?? { width: NODE_MIN_WIDTH, height: NODE_HEIGHT };
+    const { width, height } = sizeById.get(nodeId) ?? {
+      width: NODE_MIN_WIDTH * scale,
+      height: NODE_HEIGHT * scale,
+    };
     const bandH = heightMemo.get(nodeId) ?? height;
     const dir = side === "left" ? -1 : 1;
 
-    const autoX =
-      parentOuterX === null ? 0 : parentOuterX + dir * (HORIZONTAL_GAP + width / 2);
+    const autoX = parentOuterX === null ? 0 : parentOuterX + dir * (hGap + width / 2);
     const autoY = bandTop + bandH / 2;
 
     const isManual = node.layoutMode === "manual" && node.position !== null;
@@ -1039,6 +1095,7 @@ export function computeRadialLayout(
       y,
       width,
       height,
+      bounds: boundsFromCenter(x, y, width, height),
       side,
       isDetached,
       hiddenDescendantCount,
@@ -1055,24 +1112,24 @@ export function computeRadialLayout(
 
     let kidsTotalH = 0;
     for (const edge of kids) {
-      kidsTotalH += heightMemo.get(edge.target) ?? NODE_HEIGHT;
+      kidsTotalH += heightMemo.get(edge.target) ?? NODE_HEIGHT * scale;
     }
-    kidsTotalH += VERTICAL_GAP * (kids.length - 1);
+    kidsTotalH += vGap * (kids.length - 1);
 
     let cursorY = y - kidsTotalH / 2;
     const myOuterX = x + dir * (width / 2);
     for (const edge of kids) {
-      const ch = heightMemo.get(edge.target) ?? NODE_HEIGHT;
+      const ch = heightMemo.get(edge.target) ?? NODE_HEIGHT * scale;
       placeBranch(edge.target, myOuterX, cursorY, side, isDetached);
-      cursorY += ch + VERTICAL_GAP;
+      cursorY += ch + vGap;
     }
   };
 
   const root = nodesById.get(doc.rootNodeId);
   if (root) {
     const { width: rootW, height: rootH } = sizeById.get(root.id) ?? {
-      width: NODE_MIN_WIDTH,
-      height: NODE_HEIGHT,
+      width: NODE_MIN_WIDTH * scale,
+      height: NODE_HEIGHT * scale,
     };
     const isManualRoot = root.layoutMode === "manual" && root.position !== null;
     const rootX = isManualRoot && root.position ? root.position.x : 0;
@@ -1086,6 +1143,7 @@ export function computeRadialLayout(
       y: rootY,
       width: rootW,
       height: rootH,
+      bounds: boundsFromCenter(rootX, rootY, rootW, rootH),
       side: "root",
       isDetached: false,
       hiddenDescendantCount: rootCollapsed ? descendantCount(doc, root.id) : 0,
@@ -1103,16 +1161,16 @@ export function computeRadialLayout(
       let leftH = 0;
 
       for (const edge of level1) {
-        const ch = heightMemo.get(edge.target) ?? NODE_HEIGHT;
+        const ch = heightMemo.get(edge.target) ?? NODE_HEIGHT * scale;
         if (rightH <= leftH) {
           if (rightBranches.length > 0) {
-            rightH += VERTICAL_GAP;
+            rightH += vGap;
           }
           rightH += ch;
           rightBranches.push(edge);
         } else {
           if (leftBranches.length > 0) {
-            leftH += VERTICAL_GAP;
+            leftH += vGap;
           }
           leftH += ch;
           leftBranches.push(edge);
@@ -1121,16 +1179,16 @@ export function computeRadialLayout(
 
       let rCursor = rootY - rightH / 2;
       for (const edge of rightBranches) {
-        const bh = heightMemo.get(edge.target) ?? NODE_HEIGHT;
+        const bh = heightMemo.get(edge.target) ?? NODE_HEIGHT * scale;
         placeBranch(edge.target, rootX + rootW / 2, rCursor, "right", false);
-        rCursor += bh + VERTICAL_GAP;
+        rCursor += bh + vGap;
       }
 
       let lCursor = rootY - leftH / 2;
       for (const edge of leftBranches) {
-        const bh = heightMemo.get(edge.target) ?? NODE_HEIGHT;
+        const bh = heightMemo.get(edge.target) ?? NODE_HEIGHT * scale;
         placeBranch(edge.target, rootX - rootW / 2, lCursor, "left", false);
-        lCursor += bh + VERTICAL_GAP;
+        lCursor += bh + vGap;
       }
     }
   }
@@ -1140,11 +1198,11 @@ export function computeRadialLayout(
       computeSubtreeHeight(detRoot);
     }
     const mainBottom = positioned.reduce((maxY, item) => Math.max(maxY, item.y + item.height / 2), 0);
-    let detCursorY = mainBottom + DETACHED_GAP;
+    let detCursorY = mainBottom + detGap;
     for (const detRoot of doc.detachedRootIds) {
-      const dh = heightMemo.get(detRoot) ?? NODE_HEIGHT;
+      const dh = heightMemo.get(detRoot) ?? NODE_HEIGHT * scale;
       placeBranch(detRoot, null, detCursorY, "detached", true);
-      detCursorY += dh + VERTICAL_GAP * 2;
+      detCursorY += dh + vGap * 2;
     }
   }
 
@@ -1156,8 +1214,9 @@ export function moveNodeSubtree(
   nodeId: string,
   dx: number,
   dy: number,
+  textScale = 1,
 ): MapDocumentModel {
-  const fullLayout = computeRadialLayout(doc, false);
+  const fullLayout = computeRadialLayout(doc, false, textScale);
   const posById = new Map<string, Position>(fullLayout.map((p) => [p.node.id, { x: p.x, y: p.y }]));
   const subtree = collectSubtreeIds(doc, nodeId);
 
@@ -1177,7 +1236,7 @@ export function moveNodeSubtree(
   };
 }
 
-export function resolveManualCollisions(doc: MapDocumentModel): MapDocumentModel {
+export function resolveManualCollisions(doc: MapDocumentModel, textScale = 1): MapDocumentModel {
   const manualSet = new Set(
     doc.nodes
       .filter((n) => n.layoutMode === "manual" && n.position !== null)
@@ -1217,8 +1276,8 @@ export function resolveManualCollisions(doc: MapDocumentModel): MapDocumentModel
     manualRoots.map((root) => [root, collectSubtreeIds(working, root)]),
   );
 
-  for (let iter = 0; iter < 32; iter += 1) {
-    const layout = computeRadialLayout(working, true);
+  for (let iter = 0; iter < 48; iter += 1) {
+    const layout = computeRadialLayout(working, true, textScale);
     let moved = false;
 
     for (const mRoot of manualRoots) {
@@ -1229,14 +1288,14 @@ export function resolveManualCollisions(doc: MapDocumentModel): MapDocumentModel
         if (!sub.has(a.node.id)) {
           continue;
         }
-        const aBox = boundsFromCenter(a.x, a.y, a.width, a.height);
+        const aBox = a.bounds;
         for (const b of layout) {
           if (sub.has(b.node.id)) {
             continue;
           }
-          const bBox = boundsFromCenter(b.x, b.y, b.width, b.height);
+          const bBox = b.bounds;
           if (boundsIntersect(aBox, bBox, COLLISION_PADDING)) {
-            const pad = COLLISION_PADDING + 2;
+            const pad = COLLISION_PADDING + 4;
             const candidates = [
               { dx: 0, dy: bBox.y + bBox.height + pad - aBox.y },
               { dx: 0, dy: -(aBox.y + aBox.height + pad - bBox.y) },
@@ -1251,7 +1310,7 @@ export function resolveManualCollisions(doc: MapDocumentModel): MapDocumentModel
       }
 
       if (delta && (Math.abs(delta.dx) > 1e-6 || Math.abs(delta.dy) > 1e-6)) {
-        working = moveNodeSubtree(working, mRoot, delta.dx, delta.dy);
+        working = moveNodeSubtree(working, mRoot, delta.dx, delta.dy, textScale);
         moved = true;
         break;
       }
