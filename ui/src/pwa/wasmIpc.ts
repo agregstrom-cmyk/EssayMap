@@ -62,6 +62,7 @@ export function createWasmIpc(deps: WasmIpcDeps = {}): EssayMapIpc {
         const result = await engine.exportDocxBytes(
           payload.documentJson,
           buildDocxOptionsJson(payload),
+          payload.assetsBase64,
         );
         const filename = `${sanitiseFilenameStem(payload.title)}.docx`;
         const saved = await saveFile({

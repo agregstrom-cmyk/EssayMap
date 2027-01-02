@@ -16,6 +16,7 @@ export interface OutlineViewProps {
   suppressAutoFocus?: boolean;
   onSelectNode: (nodeId: string, multiSelect: boolean) => void;
   onStartEdit: (nodeId: string) => void;
+  onStartEditWithChar?: (nodeId: string, initialChar: string) => void;
   onEditDraftChange: (value: string) => void;
   onCommitEdit: () => void;
   onCancelEdit: () => void;
@@ -26,6 +27,7 @@ export interface OutlineViewProps {
   onReorderSibling: (nodeId: string, delta: -1 | 1) => void;
   onRequestDeleteSubtree: (nodeId: string) => void;
   onDeleteNodeOnly: (nodeId: string) => void;
+  onToggleCollapse?: (nodeId: string, collapsed: boolean) => void;
 }
 
 export function OutlineView({
@@ -37,6 +39,7 @@ export function OutlineView({
   suppressAutoFocus = false,
   onSelectNode,
   onStartEdit,
+  onStartEditWithChar,
   onEditDraftChange,
   onCommitEdit,
   onCancelEdit,
@@ -47,9 +50,10 @@ export function OutlineView({
   onReorderSibling,
   onRequestDeleteSubtree,
   onDeleteNodeOnly,
+  onToggleCollapse,
 }: OutlineViewProps) {
-  const mainItems = projectMainOutline(doc);
-  const detachedItems = projectDetachedOutline(doc);
+  const mainItems = projectMainOutline(doc, true);
+  const detachedItems = projectDetachedOutline(doc, true);
   const [unlinkedExpanded, setUnlinkedExpanded] = useState(true);
   const itemRefs = useRef<Map<string, HTMLLIElement>>(new Map());
   const editInputRef = useRef<HTMLInputElement | null>(null);
@@ -69,8 +73,9 @@ export function OutlineView({
     event: KeyboardEvent<HTMLLIElement>,
     list: OutlineItem[],
     idx: number,
-    nodeId: string,
+    item: OutlineItem,
   ) => {
+    const { nodeId } = item;
     if (editingNodeId || event.ctrlKey || event.metaKey) {
       return;
     }
@@ -91,6 +96,20 @@ export function OutlineView({
       const prev = list[idx - 1];
       if (prev) {
         onSelectNode(prev.nodeId, false);
+      }
+    } else if (event.key === "ArrowLeft" && !event.altKey) {
+      event.preventDefault();
+      if (item.hasChildren && !item.isCollapsed && onToggleCollapse) {
+        onToggleCollapse(nodeId, true);
+      } else if (item.parentId) {
+        onSelectNode(item.parentId, false);
+      }
+    } else if (event.key === "ArrowRight" && !event.altKey) {
+      event.preventDefault();
+      if (item.hasChildren && item.isCollapsed && onToggleCollapse) {
+        onToggleCollapse(nodeId, false);
+      } else if (item.hasChildren && list[idx + 1]) {
+        onSelectNode(list[idx + 1].nodeId, false);
       }
     } else if (event.key === "Tab" && event.shiftKey && !event.altKey) {
       event.preventDefault();
@@ -113,6 +132,14 @@ export function OutlineView({
     } else if (event.key === "Delete") {
       event.preventDefault();
       onRequestDeleteSubtree(nodeId);
+    } else if (
+      !event.altKey &&
+      event.key.length === 1 &&
+      event.key !== " " &&
+      onStartEditWithChar
+    ) {
+      event.preventDefault();
+      onStartEditWithChar(nodeId, event.key);
     }
   };
 
@@ -149,20 +176,46 @@ export function OutlineView({
           }}
           role="treeitem"
           data-node-id={item.nodeId}
+          data-level={item.level}
+          data-has-children={item.hasChildren ? "true" : "false"}
           data-detached={item.isDetached ? "true" : undefined}
           aria-level={item.level}
           aria-posinset={item.siblingPosition}
           aria-setsize={item.siblingCount}
           aria-selected={isSelected}
+          aria-expanded={item.hasChildren ? !item.isCollapsed : undefined}
           tabIndex={isSelected ? 0 : -1}
           className={`outline-item${isSelected ? " is-selected" : ""}${
             item.isDetached ? " is-detached" : ""
           }`}
-          style={{ paddingLeft: `${(item.level - 1) * 20 + 8}px` }}
+          style={{ paddingLeft: `${(item.level - 1) * 24 + 8}px` }}
           onClick={(e) => onSelectNode(item.nodeId, e.ctrlKey || e.metaKey)}
           onDoubleClick={() => onStartEdit(item.nodeId)}
-          onKeyDown={(e) => handleItemKeyDown(e, list, idx, item.nodeId)}
+          onKeyDown={(e) => handleItemKeyDown(e, list, idx, item)}
         >
+          {item.level > 1 && (
+            <span
+              className="outline-branch-guide"
+              aria-hidden="true"
+              style={{ left: `${(item.level - 2) * 24 + 12}px` }}
+            />
+          )}
+          {item.hasChildren && onToggleCollapse && (
+            <button
+              type="button"
+              tabIndex={-1}
+              className="outline-toggle-btn"
+              aria-label={
+                item.isCollapsed ? t("ribbon.expandBranch") : t("ribbon.collapseBranch")
+              }
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleCollapse(item.nodeId, !item.isCollapsed);
+              }}
+            >
+              {item.isCollapsed ? "▸" : "▾"}
+            </button>
+          )}
           {isEditing ? (
             <input
               ref={editInputRef}
@@ -177,6 +230,9 @@ export function OutlineView({
           ) : (
             <>
               <span className="outline-node-text">{item.text}</span>
+              {item.hiddenDescendantCount > 0 && (
+                <span className="collapsed-badge"> +{item.hiddenDescendantCount}</span>
+              )}
               {item.iconLabel && (
                 <span className="node-icon-badge"> [{item.iconLabel}]</span>
               )}

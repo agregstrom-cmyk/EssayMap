@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { EssayMapIpc } from "./ipc/client";
 import { runWcag22AaAudit } from "./test/setup";
+import { clickRibbon } from "./test/ribbonHelper";
 
 function createMockIpc(overrides: Partial<EssayMapIpc> = {}): EssayMapIpc {
   return {
@@ -66,7 +67,7 @@ describe("M8-AT: End-to-End Acceptance Verification & About/Licences Release Gat
     await user.type(edit, "Main Argument{Enter}");
 
     // Switch to Outline View and confirm synchronisation.
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
+    await clickRibbon(user, "View", /switch view/i);
     const items = within(screen.getByRole("tree", { name: /outline view/i })).getAllByRole(
       "treeitem",
     );
@@ -81,7 +82,7 @@ describe("M8-AT: End-to-End Acceptance Verification & About/Licences Release Gat
     ).toHaveTextContent(/Main Argument/);
 
     // Export to Word with default template font inheritance.
-    await user.click(screen.getByRole("button", { name: /export to word/i }));
+    await clickRibbon(user, "Export", /export to word/i);
     expect(ipc.exportDocx).toHaveBeenCalledWith(
       expect.objectContaining({
         applyMapFont: false,
@@ -103,12 +104,12 @@ describe("M8-AT: End-to-End Acceptance Verification & About/Licences Release Gat
 
     // Disconnect child branch -> dashed canvas node + Outline Unlinked ideas.
     await user.keyboard("{Control>}{Shift>}D{/Shift}{/Control}");
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
+    await clickRibbon(user, "View", /switch view/i);
     expect(screen.getByRole("region", { name: /unlinked ideas/i })).toBeInTheDocument();
 
     // Return to Map View and run confirmed Organise layout.
-    await user.click(screen.getByRole("button", { name: /switch view/i }));
-    await user.click(screen.getByRole("button", { name: /organise layout/i }));
+    await clickRibbon(user, "View", /switch view/i);
+    await clickRibbon(user, "View", /organise layout/i);
     const dialog = screen.getByRole("dialog", { name: /organise layout/i });
     await user.click(within(dialog).getByRole("button", { name: /confirm/i }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -141,7 +142,7 @@ describe("M8-AT: End-to-End Acceptance Verification & About/Licences Release Gat
     expect(document.activeElement).toBe(iconBtn);
 
     // Save Version History checkpoint.
-    await user.click(screen.getByRole("button", { name: /version history/i }));
+    await clickRibbon(user, "File", /version history/i);
     const verDialog = await screen.findByRole("dialog", { name: /version history/i });
     await user.type(
       within(verDialog).getByRole("textbox", { name: /version label/i }),
@@ -157,7 +158,7 @@ describe("M8-AT: End-to-End Acceptance Verification & About/Licences Release Gat
     const shell = container.querySelector(".essaymap-shell") as HTMLElement;
 
     // Configure High contrast + OpenDyslexic + 200% text scaling.
-    await user.click(screen.getByRole("button", { name: /options/i }));
+    await clickRibbon(user, "File", /options/i);
     const optDialog = screen.getByRole("dialog", { name: /application options/i });
     await user.selectOptions(
       within(optDialog).getByRole("combobox", { name: /colour theme/i }),
@@ -173,7 +174,7 @@ describe("M8-AT: End-to-End Acceptance Verification & About/Licences Release Gat
     expect(shell).toHaveAttribute("data-font", "OpenDyslexic");
 
     // Import multi-root Markdown using filename as primary root.
-    await user.click(screen.getByRole("button", { name: /import map/i }));
+    await clickRibbon(user, "File", /import map/i);
     const impDialog = screen.getByRole("dialog", { name: /import map/i });
     const mdFile = new File(["# Draft Intro\n# Draft Conclusion\n"], "final_essay.md", {
       type: "text/markdown",
@@ -202,7 +203,7 @@ describe("M8-AT: End-to-End Acceptance Verification & About/Licences Release Gat
     const user = userEvent.setup();
     render(<App ipc={createMockIpc()} />);
 
-    await user.click(screen.getByRole("button", { name: /about & licences/i }));
+    await clickRibbon(user, "File", /about & licences/i);
     const dialog = screen.getByRole("dialog", { name: /about & licences/i });
     expect(dialog).toHaveTextContent(/EssayMap 1\.0\.0/i);
     expect(dialog).toHaveTextContent(/MIT License/i);
@@ -220,7 +221,7 @@ describe("M8-AT: End-to-End Acceptance Verification & About/Licences Release Gat
 
     expect((await runWcag22AaAudit(container)).violations).toEqual([]);
 
-    await user.click(screen.getByRole("button", { name: /about & licences/i }));
+    await clickRibbon(user, "File", /about & licences/i);
     screen.getByRole("dialog", { name: /about & licences/i });
     expect((await runWcag22AaAudit(container)).violations).toEqual([]);
   });

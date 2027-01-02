@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>History of the Printing Press</title>
+  </head>
+  <body>
+    <outline text="History of the Printing Press">
+      <outline text="Pre-Gutenberg Manuscripts" _note="Monastic scriptoria and hand-copied codices." />
+      <outline text="Gutenberg's Movable Type (c. 1440)">
+        <outline text="Metal alloy casting and oil-based ink" />
+        <outline text="Rapid spread across European cities" />
+      </outline>
+      <outline text="Cultural and Scientific Impact">
+        <outline text="Rise in vernacular literacy" />
+        <outline text="Standardised scientific tables and diagrams" />
+      </outline>
+    </outline>
+  </body>
+</opml>
